@@ -7,8 +7,7 @@ import {
   archiveCount,
   buildMatrix,
   checksumsUrl,
-  readLatestVersion,
-  readReleaseManifest,
+  readLatestRelease,
   releaseUrl,
 } from '@lib/releases.js';
 
@@ -16,10 +15,9 @@ import {
 // and the homepage take it. This page used to name six binaries against a
 // release of thirty, because the six were typed here and nothing made them
 // wrong when the release grew. Nothing is typed here now: a machine added
-// upstream appears in this list on the next build.
-const { fleet, sourceRoot } = loadSiteData();
-const version = readLatestVersion(sourceRoot);
-const releaseAssets = await readReleaseManifest(version);
+// upstream appears here after its archives are published.
+const { fleet } = loadSiteData();
+const { version, releaseAssets } = await readLatestRelease();
 
 // The human name lives on the machine's boot capture, so the name a reader
 // sees here is the name /systems/ shows on the same machine's card. A machine
@@ -29,7 +27,10 @@ const matrix = buildMatrix({
   machines: fleet.map((entry) => ({ ...entry, name: bootCapture(entry)?.name ?? entry.machineId })),
   version,
   releaseAssets,
-});
+}).filter((machine) => machine.builds.length > 0);
+if (matrix.length === 0) {
+  throw new Error(`releases: v${version} has no archives matching the machine registry`);
+}
 
 // Counted from the matrix that was just built, never typed beside it.
 const machineCount = matrix.length;

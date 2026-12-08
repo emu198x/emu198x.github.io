@@ -19,9 +19,6 @@
  * any count — but a wrong number in a comment about not guessing is a poor
  * advertisement for the rule.
  */
-import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
-
 export const REPO = 'emu198x/emu198x';
 
 /**
@@ -88,35 +85,6 @@ export const TARGETS = [
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
 /**
- * The released version, read from the flagship's own changelog.
- *
- * One source, and it is the source the site already publishes: /docs/changelog/
- * renders this same file, so the version in a download URL and the version at
- * the top of the changelog cannot drift apart. Typing it into this file would
- * make a second place to update, which is how the page came to advertise a
- * release set that no longer matched.
- */
-export function readLatestVersion(sourceRoot) {
-  const path = join(sourceRoot, 'CHANGELOG.md');
-
-  if (!existsSync(path)) {
-    throw new Error(
-      `releases: no CHANGELOG.md at ${path}. ` +
-        'Run `npm run source`, or set EMU198X_SOURCE_ROOT to a checkout of emu198x/emu198x.',
-    );
-  }
-
-  const match = readFileSync(path, 'utf8').match(/^##\s*\[(\d+\.\d+\.\d+)\]/m);
-  if (!match) {
-    throw new Error(
-      `releases: ${path} has no "## [x.y.z]" heading, so the released version cannot be read.`,
-    );
-  }
-
-  return match[1];
-}
-
-/**
  * Every archive extension cargo-dist can emit. Releases up to v0.22.2 shipped
  * `.tar.xz` on Unix targets; later ones ship `.tar.gz`, which packages in a
  * fraction of the time. Listed longest-first so `tar.gz` is tried as a whole
@@ -153,27 +121,29 @@ export function releaseUrl(version) {
   return `https://github.com/${REPO}/releases/tag/v${version}`;
 }
 
-/** The cargo-dist manifest that names the artifacts the release published. */
-export async function readReleaseManifest(version, fetchImpl = fetch) {
-  if (!SEMVER.test(String(version))) {
-    throw new Error(`releases: "${version}" is not a released version number`);
-  }
-  const url = assetUrl(version, 'dist-manifest.json');
+/** Read the version and archives from the same published cargo-dist manifest. */
+export async function readLatestRelease(fetchImpl = fetch) {
+  const url = `https://github.com/${REPO}/releases/latest/download/dist-manifest.json`;
   const response = await fetchImpl(url);
   if (!response.ok) {
-    throw new Error(
-      `releases: ${url} returned ${response.status}; the changelog names a release that is not available`,
-    );
+    throw new Error(`releases: ${url} returned ${response.status}`);
   }
   const manifest = await response.json();
-  if (manifest?.announcement_tag !== `v${version}` || !Array.isArray(manifest?.releases)) {
-    throw new Error(`releases: ${url} is not the cargo-dist manifest for v${version}`);
+  const version = typeof manifest?.announcement_tag === 'string'
+    && manifest.announcement_tag.startsWith('v')
+    ? manifest.announcement_tag.slice(1)
+    : '';
+  const error = `releases: ${url} is not a usable stable release manifest`;
+  if (!SEMVER.test(version) || !Array.isArray(manifest?.releases)) {
+    throw new Error(error);
   }
-  return new Set(
+  const releaseAssets = new Set(
     manifest.releases
       .flatMap((release) => release?.artifacts ?? [])
       .filter((name) => typeof name === 'string' && name.length > 0),
   );
+  if (releaseAssets.size === 0) throw new Error(error);
+  return { version, releaseAssets };
 }
 
 /**
