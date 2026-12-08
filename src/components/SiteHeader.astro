@@ -9,8 +9,8 @@
  * opens rather than for the category, so that the other three read as its
  * siblings instead of one of the four standing in for all of them.
  *
- * The wrapper only makes the shared nav sticky, which this site's header has
- * always been. Everything else about it comes from the kit.
+ * The masthead scrolls away with the page, as on the other family sites. The
+ * wrapper only keeps the nav out of the search index.
  */
 import SiteNav from '@198x-ui/components/SiteNav.astro';
 
@@ -50,11 +50,3 @@ const marked = items.map((item) => ({ ...item, current: state(item.href) }));
 <div class="site-header" data-pagefind-ignore>
   <SiteNav look="masthead" prefix="emu" project="emu" items={marked} />
 </div>
-
-<style>
-  .site-header {
-    position: sticky;
-    top: 0;
-    z-index: 10;
-  }
-</style>
