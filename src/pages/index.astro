@@ -310,7 +310,8 @@ if (!demo?.hasImage) {
 
   .capture-figure {
     position: sticky;
-    top: 90px;
+    /* Clear of the window's edge; no header stays pinned above it. */
+    top: 1.5rem;
     margin: 0;
     overflow: hidden;
     border-radius: var(--radius);
