@@ -158,4 +158,16 @@ const here = Astro.url.pathname;
       white-space: nowrap;
     }
   }
+
+  /* A table wider than the column scrolls inside itself, and a long inline
+     code term may break, so neither pushes the page sideways on a phone. */
+  .doc-content :global(table) {
+    display: block;
+    max-width: 100%;
+    overflow-x: auto;
+  }
+
+  .doc-content :global(:not(pre) > code) {
+    overflow-wrap: anywhere;
+  }
 </style>
