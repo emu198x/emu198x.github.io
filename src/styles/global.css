@@ -5,8 +5,6 @@
  * Governed by 198x/decisions/family-visual-identity.md. The teal this replaced
  * is retired family-wide; see §4. */
 :root {
-  color-scheme: light dark;
-
   --ink: var(--h-ink);
   --ink-muted: var(--h-ink-muted);
   /* Every --ink-soft use on this site is small informational text — capture
@@ -56,20 +54,10 @@
   --ink-on-accent: #ffffff;
 }
 
-/* Only --ink-on-accent still needs a per-theme swap: white holds on the
- * light-mode accent fill at 5.11:1, but on the brightened dark-mode accent it
- * is 3.10:1, where the page ink gives 5.75:1. The accent-as-text swap that used
- * to live here is --h-accent-ink in the kit now.
- *
- * Both selectors are needed: the media query covers viewers who have expressed
- * no preference, the attribute covers an explicit choice if this site grows the
- * toggle the family palette already supports. */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) { --ink-on-accent: var(--h-page); }
-}
-
-:root[data-theme="dark"] { --ink-on-accent: var(--h-page); }
-
+/* Element defaults sit in a layer below the kit's components, so a bare
+ * `a` or `:focus-visible` rule here cannot restyle the shared masthead,
+ * buttons or chips. The order is fixed in BaseLayout's first <style>. */
+@layer base {
 * {
   box-sizing: border-box;
 }
@@ -156,6 +144,7 @@ th {
   color: var(--ink);
   font-weight: 650;
   white-space: nowrap;
+}
 }
 
 .container {
