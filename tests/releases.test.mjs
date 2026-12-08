@@ -1,7 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
+import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import {
@@ -11,19 +10,12 @@ import {
   assetUrl,
   buildMatrix,
   checksumsUrl,
-  readLatestVersion,
-  readReleaseManifest,
+  readLatestRelease,
   releaseUrl,
 } from '../src/lib/releases.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const DOWNLOADS = join(ROOT, 'src/pages/downloads/index.astro');
-
-function changelog(text) {
-  const root = mkdtempSync(join(tmpdir(), 'rel-'));
-  if (text !== null) writeFileSync(join(root, 'CHANGELOG.md'), text);
-  return root;
-}
 
 const SPECTRUM = {
   machineId: 'sinclair-zx-spectrum',
@@ -44,26 +36,6 @@ function releaseAssets(...machines) {
     machines.flatMap((machine) => TARGETS.map((target) => assetName(machine.crate, target))),
   );
 }
-
-test('reads the released version from the changelog', () => {
-  const root = changelog('# Changelog\n\nBlurb.\n\n## [0.5.0] - 2026-08-19\n\n### Added\n');
-  assert.equal(readLatestVersion(root), '0.5.0');
-});
-
-test('takes the first version heading, not the newest number', () => {
-  // The changelog is newest-first, and a 0.10.0 released after 0.9.0 sorts
-  // below it as a string. Position is the fact; comparison is a guess.
-  const root = changelog('## [0.10.0] - 2026-09-01\n\n## [0.9.0] - 2026-08-01\n');
-  assert.equal(readLatestVersion(root), '0.10.0');
-});
-
-test('a missing changelog fails loudly', () => {
-  assert.throws(() => readLatestVersion(changelog(null)), /no CHANGELOG\.md/);
-});
-
-test('a changelog with no version heading fails loudly', () => {
-  assert.throws(() => readLatestVersion(changelog('# Changelog\n\nNothing yet.\n')), /no "## \[x\.y\.z\]"/);
-});
 
 test('the five release targets are listed, Apple silicon before Intel', () => {
   assert.deepEqual(
@@ -148,11 +120,11 @@ test('download URLs carry the version tag', () => {
   assert.equal(releaseUrl('0.5.0'), 'https://github.com/emu198x/emu198x/releases/tag/v0.5.0');
 });
 
-test('reads the artifacts from the tagged release manifest', async () => {
-  const assets = await readReleaseManifest('0.5.0', async (url) => {
+test('downloads use the latest public manifest for both version and files', async () => {
+  const release = await readLatestRelease(async (url) => {
     assert.equal(
       url,
-      'https://github.com/emu198x/emu198x/releases/download/v0.5.0/dist-manifest.json',
+      'https://github.com/emu198x/emu198x/releases/latest/download/dist-manifest.json',
     );
     return {
       ok: true,
@@ -164,23 +136,28 @@ test('reads the artifacts from the tagged release manifest', async () => {
       },
     };
   });
-  assert.deepEqual([...assets], ['one.tar.gz', 'two.zip']);
+  assert.equal(release.version, '0.5.0');
+  assert.deepEqual([...release.releaseAssets], ['one.tar.gz', 'two.zip']);
 });
 
-test('an unavailable or mismatched release manifest fails the build', async () => {
+test('an unavailable or invalid public release manifest fails the build', async () => {
   await assert.rejects(
-    readReleaseManifest('0.5.0', async () => ({ ok: false, status: 404 })),
+    readLatestRelease(async () => ({ ok: false, status: 404 })),
     /returned 404/,
   );
-  await assert.rejects(
-    readReleaseManifest('0.5.0', async () => ({
-      ok: true,
-      async json() {
-        return { announcement_tag: 'v0.4.0', releases: [] };
-      },
-    })),
-    /not the cargo-dist manifest/,
-  );
+  for (const data of [
+    { announcement_tag: 'v0.5.0-rc.1', releases: [] },
+    { announcement_tag: 'v0.5.0', releases: [] },
+    { announcement_tag: 'v0.5.0', releases: null },
+  ]) {
+    await assert.rejects(
+      readLatestRelease(async () => ({
+        ok: true,
+        async json() { return data; },
+      })),
+      /not a usable stable release manifest/,
+    );
+  }
 });
 
 test('the matrix gives every machine every artifact the release contains', () => {
@@ -271,10 +248,10 @@ test('the live registry joins every machine to the current target set', async ()
   // A guard on the registry-to-archive join and uniqueness across targets.
   // It reads the flagship checkout the rest of the build already needs.
   const { loadSiteData } = await import('../src/lib/site-data.js');
-  const { fleet, sourceRoot } = loadSiteData();
+  const { fleet } = loadSiteData();
   const matrix = buildMatrix({
     machines: fleet,
-    version: readLatestVersion(sourceRoot),
+    version: '0.5.0',
     releaseAssets: releaseAssets(...fleet),
   });
 
@@ -305,8 +282,7 @@ test('the downloads page derives its machines and its version', () => {
   const source = readFileSync(DOWNLOADS, 'utf8');
   assert.match(source, /loadSiteData\(\)/);
   assert.match(source, /buildMatrix/);
-  assert.match(source, /readLatestVersion/);
-  assert.match(source, /readReleaseManifest/);
+  assert.match(source, /readLatestRelease\(\)/);
   assert.match(source, /\.builds\.map\(/);
 });
 
