@@ -1,6 +1,30 @@
 import {loadSiteData} from '../src/lib/site-data.js';
 import {browserPlayerFor} from '../src/lib/browser-player.js';
 import {existsSync, readFileSync} from 'node:fs';
+import assert from 'node:assert/strict';
+
+const cocoBoards = [
+  ['tandy-coco', 'coco1', 'Tandy CoCo 1'],
+  ['tandy-coco-2', 'coco2', 'Tandy CoCo 2'],
+];
+const familyWith = (id, ...variants) => ({id, variants: variants.map(id => ({id}))});
+for (const [machine, variant, name] of cocoBoards) {
+  const other = variant === 'coco1' ? 'coco2' : 'coco1';
+  const legacy = familyWith('dragon', 'dragon32', variant);
+  const split = familyWith('tandy-coco', variant);
+  for (const [catalog, entry] of [
+    [[legacy], legacy],
+    [[split], split],
+    [[legacy, split], split],
+    [[familyWith('tandy-coco', other), legacy], legacy],
+  ]) {
+    assert.deepEqual(browserPlayerFor(machine, catalog), {entry, variant, name});
+  }
+  assert.equal(browserPlayerFor(machine, [familyWith('tandy-coco', other), familyWith('dragon', 'dragon32')]), null);
+}
+const dragon = familyWith('dragon', 'dragon32');
+assert.deepEqual(browserPlayerFor('dragon', [familyWith('tandy-coco', 'coco1'), dragon]), {entry: dragon, variant: 'dragon32'});
+
 const root=new URL('../public/emulators/',import.meta.url);
 for(const file of ['index.html','catalog.json','worker.js','player.js','embed.js','template.html','player.css','audio.js','mouse.js','session-controls.js','storage.js','save-file.js','preferences.js','player-extras.js']) {
   if(!existsSync(new URL(file,root)))throw new Error('Browser player missing. Run npm ci, then npm run bundles.');
@@ -16,6 +40,16 @@ for(const family of build.families) {
 
 if(process.argv.includes('--built')) {
   const catalog=JSON.parse(readFileSync(new URL('catalog.json',root),'utf8'));
+  for (const [machine, variant, name] of cocoBoards) {
+    // Assert both shipped pages independently of the resolver, so silently
+    // removing these embeds cannot make this check green.
+    const split = catalog.find(item => item.id === 'tandy-coco');
+    const expectedFamily = split?.variants?.some(item => item.id === variant) ? 'tandy-coco' : 'dragon';
+    const page = readFileSync(new URL(`../dist/systems/${machine}/index.html`, import.meta.url), 'utf8');
+    assert.ok(page.includes(`<emu198x-player system="${expectedFamily}" variant="${variant}"`), `Wrong or missing player on ${machine}`);
+    assert.ok(page.includes(`aria-label="${name} player"`), `Wrong accessible player name on ${machine}`);
+    assert.ok(page.includes(`>Play ${name}</h2>`), `Wrong player heading on ${machine}`);
+  }
   let matched = 0;
   const {fleet} = loadSiteData();
   for(const machine of fleet) {
