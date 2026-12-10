@@ -57,8 +57,8 @@ export const boardProfiles = Object.freeze([
   ['acorn-bbc-master-128', 'acorn-bbc-micro', 'acorn-bbc-master-128'],
   ['dragon', 'dragon', 'dragon32'],
   ['dragon-64', 'dragon', 'dragon64'],
-  ['tandy-coco', 'dragon', 'coco1'],
-  ['tandy-coco-2', 'dragon', 'coco2'],
+  ['tandy-coco', 'tandy-coco', 'coco1', {legacyFamily: 'dragon', name: 'Tandy CoCo 1'}],
+  ['tandy-coco-2', 'tandy-coco', 'coco2', {legacyFamily: 'dragon', name: 'Tandy CoCo 2'}],
   ['nintendo-game-boy', 'nintendo-game-boy', 'dmg'],
   ['nintendo-game-boy-pocket', 'nintendo-game-boy', 'mgb'],
   ['nintendo-super-game-boy', 'nintendo-game-boy', 'sgb'],
@@ -97,11 +97,16 @@ export function browserPlayerFor(machineId, catalog) {
   if (['sega-sg-1000', 'microsoft-msx1', 'microsoft-msx2', 'sega-mega-drive', 'nintendo-nes', 'nintendo-snes', 'amstrad-cpc', 'atari-st', 'commodore-c64', 'commodore-c128'].includes(machineId)) return null;
   const board = boardProfiles.find(([id]) => id === machineId);
   if (board) {
-    const [, family, variant] = board;
-    const entry = catalog.find(item => item.id === family);
-    // Never substitute a family default for hardware absent from the pinned
-    // player. Updating that package can enable this exact profile later.
-    return entry?.variants?.some(item => item.id === variant) ? {entry, variant} : null;
+    const [, family, variant, {legacyFamily, name} = {}] = board;
+    // During a family split, older packages may still ship the same board
+    // under its old family. Neither family may substitute a default.
+    for (const id of legacyFamily ? [family, legacyFamily] : [family]) {
+      const entry = catalog.find(item => item.id === id);
+      if (entry?.variants?.some(item => item.id === variant)) {
+        return name ? {entry, variant, name} : {entry, variant};
+      }
+    }
+    return null;
   }
   const entry = catalog.find(item => item.id === machineId || item.aliases.includes(machineId));
   return entry ? {entry, variant: entry.variantAliases?.[machineId]} : null;
