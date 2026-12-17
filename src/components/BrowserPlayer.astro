@@ -5,10 +5,15 @@ interface Props { system: string }
 const player = browserPlayerFor(Astro.props.system, catalog);
 const entry = player?.entry;
 const name = player?.name ?? entry?.name;
+// A family can include the ROM for the model it opens on and not for its others.
+const needsRom = (id?: string) =>
+  (entry?.variants?.find((variant) => variant.id === id)?.firmware ?? []).some(({ optional, bundled }) => !optional && !bundled);
+const readyMade = entry && needsRom(player.variant) && !needsRom(entry.defaultVariant);
 const display = entry?.kind === 'game-boy' ? [480, '160 / 144'] : entry?.kind === 'nes' ? [640, '256 / 240'] : [760, entry?.kind === 'spectrum' ? '352 / 296' : entry?.kind === 'c64' ? '416 / 312' : '768 / 576'];
 ---
 {entry && <section class="browser-player" aria-label={`${name} player`}>
   <h2>Play {name}</h2>
+  {readyMade && <p>This model needs your own ROM. The <a href={`/systems/${entry.id}/`}>{entry.name} page</a> starts without one.</p>}
   <emu198x-player system={entry.id} variant={player.variant} style={`--player-width: ${display[0]}px; --player-ratio: ${display[1]}`} >
     <div class="player-placeholder" role="status">Loading player…</div>
   </emu198x-player>
