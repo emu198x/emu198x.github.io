@@ -1,36 +1,15 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
-import Button from '@198x-ui/components/Button.astro';
-import SearchField from '@198x-ui/components/SearchField.astro';
-import { loadSiteData } from '@lib/site-data.js';
-import { browserPlayerFor } from '@lib/browser-player.js';
-import { groupByMaker, listEmulators } from '@lib/emulator-list.js';
-import { TARGETS, buildMatrix, checksumsUrl, readReleases, releaseUrl } from '@lib/releases.js';
-import { EMULATORS } from '../../data/emulators.js';
-import catalog from '../../../public/emulators/catalog.json';
+import EmulatorFinder from '@components/EmulatorFinder.astro';
+import MainDownloads from '@components/MainDownloads.astro';
+import { groupByMaker } from '@lib/emulator-list.js';
+import { loadEmulators } from '@lib/emulators.js';
+import { SYSTEMS, checksumsUrl, releaseUrl } from '@lib/releases.js';
 
-// The machines come from the flagship's registry and the archives from the
-// published releases, so an emulator added upstream appears here once its
-// archives exist. Only the words are written by hand, in src/data/emulators.js.
-const { fleet } = loadSiteData();
-const releases = await readReleases(fleet);
-const { main } = releases;
-const emulators = listEmulators({
-  matrix: buildMatrix({ machines: fleet, releases }),
-  descriptions: EMULATORS,
-  playerFor: (machineId) => browserPlayerFor(machineId, catalog),
-});
-if (emulators.length === 0) {
-  throw new Error(`releases: v${main.version} has no archives matching the machine registry`);
-}
-for (const { crate, described } of emulators) {
-  if (!described) console.warn(`downloads: ${crate} has no description in src/data/emulators.js`);
-}
+const { emulators: all, main } = await loadEmulators();
+const emulators = all.filter(({ builds }) => builds.length > 0);
 const groups = groupByMaker(emulators);
 
-// Each operating system once, in the order TARGETS lists them.
-const systems = [...new Map(TARGETS.map(({ os, osLabel }) => [os, osLabel]))];
-const buttonName = (os, osLabel) => (os === 'macos' ? 'Mac' : osLabel);
 const platformName = ({ osLabel, archLabel, os }) => (os === 'windows' ? osLabel : `${osLabel}, ${archLabel}`);
 const day = (date) =>
   new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
@@ -60,87 +39,39 @@ const exampleDir = exampleArchive.replace(/\.(?:tar\.(?:gz|xz|zst)|zip)$/, '');
       </p>
     </header>
 
-    {/* Hidden until the script runs: neither control does anything without it.
-        With no script the list below is whole, and each emulator's downloads
-        are one click away. */}
-    <div id="finder" class="finder" data-pagefind-ignore hidden>
-      <SearchField id="find" label="Find an emulator" showLabel placeholder="A1200, CPC 6128, Mega Drive" class="find" />
+    <EmulatorFinder groups={groups}>
       <div class="computer">
         <label for="platform">Your computer</label>
         <span class="select">
           <select id="platform" aria-describedby="platform-note">
             <option value="">Choose your computer</option>
-            {systems.map(([os, osLabel]) => <option value={os}>{osLabel}</option>)}
+            {SYSTEMS.map(([os, osLabel]) => <option value={os}>{osLabel}</option>)}
           </select>
         </span>
       </div>
       <p id="platform-note" class="platform-note" hidden>
         There’s no build for the computer you’re using now. Choose the one you want to run it on.
       </p>
-    </div>
-
-    <nav id="makers" class="makers" aria-label="Makers">
-      <ul>
-        {groups.map(({ maker, id, emulators: list }) => (
-          <li><a href={`#maker-${id}`}>{maker} <span class="count">{list.length}</span></a></li>
-        ))}
-      </ul>
-    </nav>
-
-    <p id="search-status" class="sr-only" role="status"></p>
-    <div id="no-match" class="no-match" hidden>
-      <p>No emulator matches “<span id="no-match-query"></span>”. Try a maker or a model number.</p>
-      <Button id="clear-search" variant="secondary" size="small" arrow="none">Show every emulator</Button>
-    </div>
+    </EmulatorFinder>
 
     {groups.map(({ maker, id, emulators: list }) => (
       <section class="maker" id={`maker-${id}`} aria-labelledby={`maker-${id}-heading`} data-group>
         <h2 id={`maker-${id}-heading`}>{maker}</h2>
         <ul class="emulators">
           {list.map((emulator) => (
-            <li class="emulator" data-emulator data-terms={JSON.stringify(emulator.terms)}>
+            <li class="emulator" id={emulator.crate} data-emulator data-terms={JSON.stringify(emulator.terms)}>
               <div class="about">
                 <h3>{emulator.name}</h3>
                 {emulator.models.length > 0 && <p class="models">{emulator.models.join(', ')}</p>}
               </div>
               <div class="needs">
-                {emulator.described && (
-                  <p>
-                    {emulator.roms ? <>You supply {emulator.roms}.</> : <>No system ROM needed.</>}
-                    {emulator.note && ` ${emulator.note}`}
-                  </p>
-                )}
+                {emulator.needs && <p>{emulator.needs}</p>}
                 {emulator.playPath && (
                   <p><a href={emulator.playPath}>Try <span class="sr-only">{emulator.name} </span>in your browser</a></p>
                 )}
               </div>
               <div class="main-download">
-                {systems.map(([os, osLabel]) => {
-                  const builds = emulator.builds.filter(({ target }) => target.os === os);
-                  const system = buttonName(os, osLabel);
-                  return builds.length > 0 && (
-                    <div data-main={os} hidden>
-                      {os === 'windows' ? (
-                        <Button href={builds[0].url} size="small" arrow="none">
-                          Download <span class="sr-only">{emulator.name} </span>for {system}
-                        </Button>
-                      ) : (
-                        <>
-                          <p aria-hidden="true">Download for {system}</p>
-                          <div class="pair">
-                            {builds.map((build) => (
-                              <>
-                                <Button href={build.url} size="small" arrow="none">
-                                  <span class="sr-only">Download {emulator.name} for {system}, </span>{build.target.archLabel}
-                                </Button>{' '}
-                              </>
-                            ))}
-                          </div>
-                        </>
-                      )}
-                    </div>
-                  );
-                })}
+                <MainDownloads emulator={emulator} />
               </div>
               <details class="others">
                 <summary><span data-others-label>Choose a download</span><span class="sr-only"> for {emulator.name}</span></summary>
@@ -261,9 +192,10 @@ cargo run --release -p emu198x-nes -- \
 </BaseLayout>
 
 <script>
-  import { start } from '../../scripts/downloads.js';
+  import { startDownloads, startSearch } from '../../scripts/downloads.js';
 
-  start({ document, navigator, location });
+  startDownloads({ document, navigator });
+  startSearch({ document, location });
 </script>
 
 <style>
@@ -304,17 +236,6 @@ cargo run --release -p emu198x-nes -- \
     max-width: 74ch;
   }
 
-  .sr-only {
-    position: absolute;
-    width: 1px;
-    height: 1px;
-    margin: -1px;
-    padding: 0;
-    overflow: hidden;
-    clip-path: inset(50%);
-    white-space: nowrap;
-  }
-
   .lede {
     margin: 1rem 0 0;
     font-size: 1.25rem;
@@ -327,15 +248,6 @@ cargo run --release -p emu198x-nes -- \
     gap: 0.25rem 1rem;
     margin: 0.5rem 0 0;
     font-size: 1rem;
-  }
-
-  /* The two questions a visitor can answer: which machine, which computer. */
-  .finder {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(0, 19rem);
-    gap: 0.75rem 1.5rem;
-    align-items: end;
-    margin-top: 2.5rem;
   }
 
   .computer {
@@ -402,43 +314,6 @@ cargo run --release -p emu198x-nes -- \
     line-height: 1.5;
   }
 
-  .makers {
-    margin-top: 1.5rem;
-  }
-
-  .makers ul {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0 1.5rem;
-    margin: 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .makers a {
-    display: inline-flex;
-    gap: 0.4rem;
-    align-items: center;
-    min-height: 44px;
-    font-weight: 650;
-  }
-
-  .count {
-    color: var(--ink-muted);
-    font-weight: 400;
-    font-variant-numeric: tabular-nums;
-  }
-
-  .no-match {
-    margin-top: 2.5rem;
-  }
-
-  .no-match p {
-    margin: 0 0 1rem;
-    color: var(--ink);
-    overflow-wrap: anywhere;
-  }
-
   .maker {
     margin-top: 2.75rem;
     scroll-margin-top: 1.5rem;
@@ -461,6 +336,7 @@ cargo run --release -p emu198x-nes -- \
     align-items: start;
     border-top: 1px solid var(--line);
     padding: 1rem 0 0.5rem;
+    scroll-margin-top: 1rem;
   }
 
   .emulator h3 {
@@ -479,26 +355,6 @@ cargo run --release -p emu198x-nes -- \
 
   .needs p:first-child {
     margin-top: 0;
-  }
-
-  .main-download :global(.h-btn) {
-    width: 100%;
-    justify-content: center;
-    padding-inline: 0.5rem;
-  }
-
-  .main-download p {
-    margin: 0 0 0.35rem;
-    color: var(--ink);
-    font-size: 1rem;
-    line-height: 1.5;
-    text-align: center;
-  }
-
-  .pair {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    gap: 0.5rem;
   }
 
   .others {
@@ -582,7 +438,6 @@ cargo run --release -p emu198x-nes -- \
   }
 
   @media (max-width: 760px) {
-    .finder,
     .panel {
       grid-template-columns: minmax(0, 1fr);
     }
@@ -595,10 +450,6 @@ cargo run --release -p emu198x-nes -- \
 
     .main-download {
       margin-top: 0.5rem;
-    }
-
-    .main-download :global(.h-btn) {
-      min-height: 3rem;
     }
 
     summary {

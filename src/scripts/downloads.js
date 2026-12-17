@@ -1,6 +1,7 @@
 /**
- * The downloads page's script: show the builds for the visitor's operating
- * system, and find an emulator by name.
+ * Show the builds for the visitor's operating system, and find an emulator by
+ * name. /downloads/ uses both, /systems/ the search, and each machine's page the
+ * builds.
  *
  * Every archive is in the HTML before this runs. The script shows one of the
  * button groups already in each emulator's entry and leaves the full list
@@ -29,14 +30,13 @@ export function detect(navigator) {
   return null;
 }
 
-/** Show every emulator's buttons for one operating system. */
+/** Show the buttons for one operating system. */
 export function chooseSystem(document, os) {
+  for (const group of document.querySelectorAll('[data-main]')) {
+    group.hidden = group.getAttribute('data-main') !== os;
+  }
   for (const emulator of document.querySelectorAll('[data-emulator]')) {
-    let found = false;
-    for (const group of emulator.querySelectorAll('[data-main]')) {
-      group.hidden = group.getAttribute('data-main') !== os;
-      found ||= !group.hidden;
-    }
+    const found = [...emulator.querySelectorAll('[data-main]')].some((group) => !group.hidden);
     emulator.querySelector('[data-others-label]').textContent = found ? 'Other downloads' : 'Choose a download';
   }
 }
@@ -82,25 +82,9 @@ export function search(document, query) {
   return shown;
 }
 
-/**
- * The choice is not stored. A remembered one looks like detection that does not
- * work: choose Windows once, and a Mac is offered Windows on every later visit.
- */
-export function start({ document, navigator, location }) {
-  const picker = document.getElementById('platform');
-  const note = document.getElementById('platform-note');
+export function startSearch({ document, location }) {
   const field = document.getElementById('find');
-
-  const os = detect(navigator);
-  picker.value = os ?? '';
-  note.hidden = os !== null;
-  chooseSystem(document, os);
   document.getElementById('finder').hidden = false;
-
-  picker.addEventListener('change', () => {
-    note.hidden = true;
-    chooseSystem(document, picker.value || null);
-  });
 
   field.addEventListener('input', () => search(document, field.value));
   field.form?.addEventListener('submit', (event) => event.preventDefault());
@@ -115,4 +99,23 @@ export function start({ document, navigator, location }) {
     field.value = query;
     search(document, query);
   }
+}
+
+/**
+ * The choice is not stored. A remembered one looks like detection that does not
+ * work: choose Windows once, and a Mac is offered Windows on every later visit.
+ */
+export function startDownloads({ document, navigator }) {
+  const picker = document.getElementById('platform');
+  const note = document.getElementById('platform-note');
+
+  const os = detect(navigator);
+  picker.value = os ?? '';
+  note.hidden = os !== null;
+  chooseSystem(document, os);
+
+  picker.addEventListener('change', () => {
+    note.hidden = true;
+    chooseSystem(document, picker.value || null);
+  });
 }

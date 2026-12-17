@@ -1,0 +1,72 @@
+---
+/**
+ * An emulator's buttons: one group for each operating system, with a button
+ * for each processor it has a build for. All are hidden until
+ * src/scripts/downloads.js shows the visitor's, so a page that uses this also
+ * needs a link that works without it.
+ */
+import Button from '@198x-ui/components/Button.astro';
+import { SYSTEMS } from '@lib/releases.js';
+
+const { emulator } = Astro.props;
+const groups = SYSTEMS.map(([os, osLabel]) => ({
+  os,
+  system: os === 'macos' ? 'Mac' : osLabel,
+  builds: emulator.builds.filter(({ target }) => target.os === os),
+})).filter(({ builds }) => builds.length > 0);
+---
+
+{groups.map(({ os, system, builds }) => (
+  <div data-main={os} hidden>
+    {os === 'windows' ? (
+      <Button href={builds[0].url} size="small" arrow="none" class="main">
+        Download <span class="sr-only">{emulator.name} </span>for {system}
+      </Button>
+    ) : (
+      <>
+        <p aria-hidden="true">Download for {system}</p>
+        <div class="pair">
+          {builds.map((build) => (
+            <>
+              <Button href={build.url} size="small" arrow="none" class="main">
+                <span class="sr-only">Download {emulator.name} for {system}, </span>{build.target.archLabel}
+              </Button>{' '}
+            </>
+          ))}
+        </div>
+      </>
+    )}
+  </div>
+))}
+
+<style>
+  [hidden] {
+    display: none;
+  }
+
+  p {
+    margin: 0 0 0.35rem;
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+
+  div > :global(.main) {
+    width: 100%;
+    justify-content: center;
+    padding-inline: 0.5rem;
+  }
+
+  @media (max-width: 760px) {
+    div > :global(.main) {
+      min-height: 3rem;
+    }
+  }
+</style>

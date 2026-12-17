@@ -294,12 +294,14 @@ test('the live registry joins every machine to the current target set', async ()
 // The page this module exists for listed six binaries against a release of
 // thirty, because the six were typed into it. These gates fail the moment any
 // of that comes back as a literal.
-test('the downloads page derives its machines and its version', () => {
-  const source = readFileSync(DOWNLOADS, 'utf8');
+test('the pages derive their machines and their versions', () => {
+  const source = readFileSync(join(ROOT, 'src/lib/emulators.js'), 'utf8');
   assert.match(source, /loadSiteData\(\)/);
   assert.match(source, /buildMatrix/);
   assert.match(source, /readReleases\(fleet\)/);
-  assert.match(source, /\.builds\.map\(/);
+  for (const page of ['downloads/index.astro', 'systems/index.astro', 'systems/[machine].astro']) {
+    assert.match(readFileSync(join(ROOT, 'src/pages', page), 'utf8'), /await loadEmulators\(\)/, page);
+  }
 });
 
 test('a release date is read from the manifest title, and only from that form', async () => {
