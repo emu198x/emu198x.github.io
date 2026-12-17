@@ -33,7 +33,9 @@ export const REPO = 'emu198x/emu198x';
  * HTML because it is the ordering a reader gets when no script runs and when
  * the architecture cannot be established — which, on Safari, is always.
  *
- * `os` and `arch` are what the browser-side detection matches on. They are
+ * Linux leads with x86-64 for the same reason.
+ *
+ * `os` is what the browser-side detection matches on. `os` and `arch` are
  * not derived from the target triple at runtime: the triple is a build
  * identifier and reading meaning out of its substrings is the same guess
  * this module refuses to make about crate names.
@@ -67,21 +69,21 @@ export const TARGETS = [
     ext: 'zip',
   },
   {
-    id: 'aarch64-unknown-linux-gnu',
-    os: 'linux',
-    arch: 'arm64',
-    osLabel: 'Linux',
-    archLabel: 'ARM64',
-    hint: 'glibc, 64-bit ARM',
-    ext: 'tar.gz',
-  },
-  {
     id: 'x86_64-unknown-linux-gnu',
     os: 'linux',
     arch: 'x64',
     osLabel: 'Linux',
     archLabel: 'x86-64',
     hint: 'glibc, 64-bit',
+    ext: 'tar.gz',
+  },
+  {
+    id: 'aarch64-unknown-linux-gnu',
+    os: 'linux',
+    arch: 'arm64',
+    osLabel: 'Linux',
+    archLabel: 'ARM64',
+    hint: 'glibc, 64-bit ARM',
     ext: 'tar.gz',
   },
 ];
@@ -126,6 +128,16 @@ export function releaseUrl({ repo, tag }) {
 }
 
 /**
+ * The day a release was made, from its title in the manifest ("X.Y.Z -
+ * YYYY-MM-DD", copied from the changelog heading). The title is prose, so one
+ * that reads differently gives no date rather than a failed build.
+ */
+function releaseDate(manifest, version) {
+  const [, title, date] = /^(\S+) - (\d{4}-\d{2}-\d{2})$/.exec(manifest.announcement_title ?? '') ?? [];
+  return title === version ? date : null;
+}
+
+/**
  * Read the version and archives from the same published cargo-dist manifest.
  *
  * Emu198x tags its release `vX.Y.Z`. A family repository tags one emulator,
@@ -153,7 +165,7 @@ export async function readLatestRelease(fetchImpl = fetch, { repo = REPO, tagPre
       .filter((name) => typeof name === 'string' && name.length > 0),
   );
   if (releaseAssets.size === 0) throw new Error(error);
-  return { repo, tag, version, releaseAssets };
+  return { repo, tag, version, date: releaseDate(manifest, version), releaseAssets };
 }
 
 /**
@@ -187,10 +199,8 @@ export function checksumsUrl(release) {
 }
 
 /**
- * Every machine, every target, every URL — the whole matrix, built once and
- * rendered in full. The page never filters this down: browser detection
- * reorders and marks what it finds, and someone fetching a build for another
- * machine still has every archive in front of them.
+ * Every machine, every target, every URL: the whole matrix, built once. The page
+ * lists every archive in it, whatever computer the visitor is using.
  */
 export function buildMatrix({ machines, releases }) {
   if (!Array.isArray(machines) || machines.length === 0) {

@@ -1,147 +1,189 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
+import Button from '@198x-ui/components/Button.astro';
+import SearchField from '@198x-ui/components/SearchField.astro';
 import { loadSiteData } from '@lib/site-data.js';
-import { bootCapture } from '@lib/fleet.js';
-import {
-  TARGETS,
-  archiveCount,
-  buildMatrix,
-  checksumsUrl,
-  readReleases,
-  releaseUrl,
-} from '@lib/releases.js';
+import { browserPlayerFor } from '@lib/browser-player.js';
+import { groupByMaker, listEmulators } from '@lib/emulator-list.js';
+import { TARGETS, buildMatrix, checksumsUrl, readReleases, releaseUrl } from '@lib/releases.js';
+import { EMULATORS } from '../../data/emulators.js';
+import catalog from '../../../public/emulators/catalog.json';
 
-// The machine axis comes from the flagship's registry, exactly as /systems/
-// and the homepage take it. This page used to name six binaries against a
-// release of thirty, because the six were typed here and nothing made them
-// wrong when the release grew. Nothing is typed here now: a machine added
-// upstream appears here after its archives are published.
+// The machines come from the flagship's registry and the archives from the
+// published releases, so an emulator added upstream appears here once its
+// archives exist. Only the words are written by hand, in src/data/emulators.js.
 const { fleet } = loadSiteData();
 const releases = await readReleases(fleet);
 const { main } = releases;
-const { version } = main;
-
-// The human name lives on the machine's boot capture, so the name a reader
-// sees here is the name /systems/ shows on the same machine's card. A machine
-// that reaches the registry before it has a capture still lists its archives,
-// under its registry id — a missing display name must not remove a download.
-const matrix = buildMatrix({
-  machines: fleet.map((entry) => ({ ...entry, name: bootCapture(entry)?.name ?? entry.machineId })),
-  releases,
-}).filter((machine) => machine.builds.length > 0);
-if (matrix.length === 0) {
-  throw new Error(`releases: v${version} has no archives matching the machine registry`);
+const emulators = listEmulators({
+  matrix: buildMatrix({ machines: fleet, releases }),
+  descriptions: EMULATORS,
+  playerFor: (machineId) => browserPlayerFor(machineId, catalog),
+});
+if (emulators.length === 0) {
+  throw new Error(`releases: v${main.version} has no archives matching the machine registry`);
 }
+for (const { crate, described } of emulators) {
+  if (!described) console.warn(`downloads: ${crate} has no description in src/data/emulators.js`);
+}
+const groups = groupByMaker(emulators);
 
-// Counted from the matrix that was just built, never typed beside it.
-const machineCount = matrix.length;
-const targetCount = TARGETS.length;
-const archives = archiveCount(matrix);
-const ownReleases = matrix.some((machine) => machine.releaseRepository);
-const example = matrix.find((machine) => machine.crate === 'emu198x-spectrum') ?? matrix[0];
+// Each operating system once, in the order TARGETS lists them.
+const systems = [...new Map(TARGETS.map(({ os, osLabel }) => [os, osLabel]))];
+const buttonName = (os, osLabel) => (os === 'macos' ? 'Mac' : osLabel);
+const platformName = ({ osLabel, archLabel, os }) => (os === 'windows' ? osLabel : `${osLabel}, ${archLabel}`);
+const day = (date) =>
+  new Date(`${date}T00:00:00Z`).toLocaleDateString('en-GB', {
+    day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC',
+  });
+
+const example = emulators.find(({ crate }) => crate === 'emu198x-spectrum') ?? emulators[0];
 const exampleArchive = example.builds[0].file;
 const exampleDir = exampleArchive.replace(/\.(?:tar\.(?:gz|xz|zst)|zip)$/, '');
 ---
 
 <BaseLayout
   title="Downloads"
-  description="Every Emu198x release archive, built for macOS, Windows and Linux."
+  description="Download an Emu198x emulator for macOS, Windows or Linux."
 >
   <main class="container downloads" data-pagefind-body>
-    <p class="eyebrow">Releases</p>
-    <h1>Download Emu198x</h1>
-
-    <section class="intro">
+    <header class="intro">
+      <h1>Download Emu198x</h1>
       <p class="lede">
-        Some machines share a family emulator. Install the emulators you want
-        with Homebrew on macOS or Linux, or download an archive for macOS,
-        Linux or Windows.
+        Each emulator is its own download. Find yours, unpack it and run it.
       </p>
-      <div class="actions" data-pagefind-ignore>
-        <a class="button primary" href={releaseUrl(main)}>Release {version} notes</a>{' '}
-        <a class="button secondary" href="https://github.com/emu198x/emu198x/releases">
-          All releases
-        </a>{' '}
-        <a class="button secondary" href="/docs/getting-started/">Getting started</a>
-      </div>
-    </section>
+      <p class="release">
+        <span>Version {main.version}{main.date && `, ${day(main.date)}`}</span>{' '}
+        <a href={releaseUrl(main)}>What’s new</a>{' '}
+        <a href={`https://github.com/${main.repo}/releases`}>All releases</a>{' '}
+        <a href="/docs/getting-started/">Getting started</a>
+      </p>
+    </header>
 
-    <section class="stat-grid" aria-label="What this release contains">
-      <div class="stat"><strong>{version}</strong><span>current release</span></div>
-      <div class="stat"><strong>{machineCount}</strong><span>machines</span></div>
-      <div class="stat"><strong>{targetCount}</strong><span>desktop targets</span></div>
-      <div class="stat"><strong>{archives}</strong><span>archives in all</span></div>
-    </section>
+    {/* Hidden until the script runs: neither control does anything without it.
+        With no script the list below is whole, and each emulator's downloads
+        are one click away. */}
+    <div id="finder" class="finder" data-pagefind-ignore hidden>
+      <SearchField id="find" label="Find an emulator" showLabel placeholder="A1200, CPC 6128, Mega Drive" class="find" />
+      <div class="computer">
+        <label for="platform">Your computer</label>
+        <span class="select">
+          <select id="platform" aria-describedby="platform-note">
+            <option value="">Choose your computer</option>
+            {systems.map(([os, osLabel]) => <option value={os}>{osLabel}</option>)}
+          </select>
+        </span>
+      </div>
+      <p id="platform-note" class="platform-note" hidden>
+        There’s no build for the computer you’re using now. Choose the one you want to run it on.
+      </p>
+    </div>
+
+    <nav id="makers" class="makers" aria-label="Makers">
+      <ul>
+        {groups.map(({ maker, id, emulators: list }) => (
+          <li><a href={`#maker-${id}`}>{maker} <span class="count">{list.length}</span></a></li>
+        ))}
+      </ul>
+    </nav>
+
+    <p id="search-status" class="sr-only" role="status"></p>
+    <div id="no-match" class="no-match" hidden>
+      <p>No emulator matches “<span id="no-match-query"></span>”. Try a maker or a model number.</p>
+      <Button id="clear-search" variant="secondary" size="small" arrow="none">Show every emulator</Button>
+    </div>
+
+    {groups.map(({ maker, id, emulators: list }) => (
+      <section class="maker" id={`maker-${id}`} aria-labelledby={`maker-${id}-heading`} data-group>
+        <h2 id={`maker-${id}-heading`}>{maker}</h2>
+        <ul class="emulators">
+          {list.map((emulator) => (
+            <li class="emulator" data-emulator data-terms={JSON.stringify(emulator.terms)}>
+              <div class="about">
+                <h3>{emulator.name}</h3>
+                {emulator.models.length > 0 && <p class="models">{emulator.models.join(', ')}</p>}
+              </div>
+              <div class="needs">
+                {emulator.described && (
+                  <p>
+                    {emulator.roms ? <>You supply {emulator.roms}.</> : <>No system ROM needed.</>}
+                    {emulator.note && ` ${emulator.note}`}
+                  </p>
+                )}
+                {emulator.playPath && (
+                  <p><a href={emulator.playPath}>Try <span class="sr-only">{emulator.name} </span>in your browser</a></p>
+                )}
+              </div>
+              <div class="main-download">
+                {systems.map(([os, osLabel]) => {
+                  const builds = emulator.builds.filter(({ target }) => target.os === os);
+                  const system = buttonName(os, osLabel);
+                  return builds.length > 0 && (
+                    <div data-main={os} hidden>
+                      {os === 'windows' ? (
+                        <Button href={builds[0].url} size="small" arrow="none">
+                          Download <span class="sr-only">{emulator.name} </span>for {system}
+                        </Button>
+                      ) : (
+                        <>
+                          <p aria-hidden="true">Download for {system}</p>
+                          <div class="pair">
+                            {builds.map((build) => (
+                              <>
+                                <Button href={build.url} size="small" arrow="none">
+                                  <span class="sr-only">Download {emulator.name} for {system}, </span>{build.target.archLabel}
+                                </Button>{' '}
+                              </>
+                            ))}
+                          </div>
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+              <details class="others">
+                <summary><span data-others-label>Choose a download</span><span class="sr-only"> for {emulator.name}</span></summary>
+                <div class="panel">
+                  <ul class="builds">
+                    {emulator.builds.map((build) => (
+                      <li>
+                        <a href={build.url}>{platformName(build.target)}</a>{' '}
+                        <span>{build.target.hint}, {build.target.ext}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  <div class="more">
+                    <p>Homebrew, on macOS or Linux:</p>
+                    <pre tabindex="0"><code>brew install emu198x/tap/{emulator.crate}</code></pre>
+                    <p class="release">
+                      <span>Version {emulator.release.version}{emulator.release.date && `, ${day(emulator.release.date)}`}</span>{' '}
+                      <a href={releaseUrl(emulator.release)}>What’s new</a>{' '}
+                      <a href={checksumsUrl(emulator.release)}>Checksums</a>
+                    </p>
+                  </div>
+                </div>
+              </details>
+            </li>
+          ))}
+        </ul>
+      </section>
+    ))}
 
     <section aria-labelledby="homebrew-heading">
       <h2 id="homebrew-heading">Install with Homebrew</h2>
       <p>
-        If you use <a href="https://brew.sh/">Homebrew</a>, install each machine
+        If you use <a href="https://brew.sh/">Homebrew</a>, install each emulator
         separately. The tap covers macOS on Apple silicon and Intel, and Linux
         on ARM64 and x86-64. Homebrew chooses the matching binary.
       </p>
       <pre tabindex="0"><code>brew install emu198x/tap/emu198x-spectrum
 emu198x-spectrum --help</code></pre>
       <p>
-        Every machine below lists its install command. Firmware and games
+        Each emulator’s command is under its other downloads. Firmware and games
         are separate; the <a href="/docs/getting-started/">getting started guide</a>{' '}
         explains what to provide.
       </p>
-    </section>
-
-    <section aria-labelledby="matrix-heading">
-      <h2 id="matrix-heading">Every machine, every target</h2>
-
-      <div class="platform-panel">
-        {/* role="status" so the one sentence a script rewrites reaches a
-            screen reader as well as the screen. The wording below is what a
-            reader gets with no script at all, and it has to stand on its
-            own: this is a static site, so there is no server-side detection
-            to fall back on. */}
-        <p id="platform-note" class="platform-note" role="status">
-          Every archive is listed below, for all {machineCount} machines and all {targetCount} targets.
-        </p>
-        <p class="platform-detail">
-          macOS comes in two builds. Apple silicon leads, for an M1 or later
-          Mac; Intel follows, for a Mac built before it. A browser cannot
-          always tell the two apart — Safari names an Intel processor on every
-          Mac, including Apple silicon — so both stay listed and neither is
-          marked unless your browser reports the architecture outright.
-          Linux also has two builds: ARM64 and x86-64. Windows has an x86-64 build. Nothing here is ever hidden:
-          if you are fetching an archive for a different machine, it is on
-          this page.
-        </p>
-      </div>
-
-      <ul class="machines">
-        {matrix.map((machine) => (
-          <li class="machine">
-            <div class="machine-head">
-              <h3><a href={`/systems/${machine.machineId}/`}>{machine.name}</a></h3>
-              <p class="crate"><code>{machine.crate}</code></p>
-            </div>
-            <pre class="brew-command" tabindex="0"><code>brew install emu198x/tap/{machine.crate}</code></pre>
-            {machine.releaseRepository && (
-              <p class="own-release">
-                <a href={releaseUrl(machine.release)}><span class="sr-only">{machine.name} </span>{machine.release.version} release notes</a>{' '}
-                <a href={checksumsUrl(machine.release)}><span class="sr-only">{machine.name} </span>checksums</a>
-              </p>
-            )}
-            <ul class="builds" data-builds>
-              {machine.builds.map((build) => (
-                <li class="build" data-os={build.target.os} data-arch={build.target.arch}>
-                  <a href={build.url}>
-                    <span class="sr-only">{machine.name}, </span>
-                    <span class="build-name">{build.target.osLabel}, {build.target.archLabel}</span>
-                    <span class="build-hint">{build.target.hint}, {build.target.ext}</span>
-                    <span class="build-match" data-match hidden>Matches your platform</span>
-                  </a>
-                </li>
-              ))}
-            </ul>
-          </li>
-        ))}
-      </ul>
     </section>
 
     <section>
@@ -153,12 +195,10 @@ emu198x-spectrum --help</code></pre>
         release page. Hash the file you fetched and compare it with the line
         for that name:
       </p>
-      {ownReleases && (
-        <p>
-          A machine that shows its own version number above is released
-          separately, so its checksums are in the file linked there.
-        </p>
-      )}
+      <p>
+        An emulator with its own version number is released separately. Its
+        checksums are linked under its other downloads.
+      </p>
       <pre tabindex="0"><code>shasum -a 256 {exampleArchive}</code></pre>
     </section>
 
@@ -196,7 +236,7 @@ cargo run --release -p emu198x-nes -- \
       </p>
     </section>
 
-    <section>
+    <section id="roms">
       <h2>ROMs, firmware, and media</h2>
       <p>
         Emu198x does not ship commercial ROMs, firmware, disks, tapes, or
@@ -221,179 +261,47 @@ cargo run --release -p emu198x-nes -- \
 </BaseLayout>
 
 <script>
-  /**
-   * Detection reorders and marks. It never filters.
-   *
-   * Every archive is already in the HTML before this runs, and this script
-   * moves list items that are there and unhides a label that is there. It
-   * removes nothing, so a reader whose platform is detected wrongly — or not
-   * at all — still has all archives in front of them.
-   *
-   * The architecture question is the one that cannot be answered from the
-   * user-agent string. Safari reports `Intel Mac OS X` on Apple silicon, so
-   * parsing the string would answer confidently and wrongly on most Macs
-   * sold since 2020. `getHighEntropyValues` answers it on Chromium and
-   * nowhere else, so where it is absent both Mac builds are offered and
-   * neither is marked.
-   */
-  type Platform = { os: string | null; arch: string | null };
+  import { start } from '../../scripts/downloads.js';
 
-  const NOTES: Record<string, string> = {
-    windows:
-      'Your browser reports Windows, so the Windows build is listed first for each machine. Every other build is still here.',
-    linux:
-      'Your browser reports Linux but not a 64-bit processor type, so both Linux builds are listed first. Choose ARM64 or x86-64 to match your system.',
-    'linux-arm64':
-      'Your browser reports 64-bit ARM Linux, so the ARM64 build is marked for each machine. Every other build is still here.',
-    'linux-x64':
-      'Your browser reports 64-bit x86 Linux, so the x86-64 build is marked for each machine. Every other build is still here.',
-    'macos-arm64':
-      'Your browser reports macOS on Apple silicon, so that build is marked for each machine. The Intel build is listed beside it, and every other build is still here.',
-    macos:
-      'Your browser reports macOS but not which processor, so both Mac builds are listed for each machine, Apple silicon first. Pick Apple silicon for an M1 or later Mac.',
-  };
-
-  function osFromClientHints(data: any): string | null {
-    const platform = data?.platform;
-    if (platform === 'macOS') return 'macos';
-    if (platform === 'Windows') return 'windows';
-    if (platform === 'Linux') return 'linux';
-    return null;
-  }
-
-  // Used for the operating system only, never for the architecture. Android
-  // and Chrome OS both carry "Linux" in the string and neither is a target
-  // this release builds, so they resolve to nothing rather than to a build
-  // that would not run.
-  function osFromUserAgent(agent: string): string | null {
-    if (/Android|CrOS/.test(agent)) return null;
-    if (/Windows/.test(agent)) return 'windows';
-    if (/Mac OS X|Macintosh/.test(agent)) return 'macos';
-    if (/Linux|X11/.test(agent)) return 'linux';
-    return null;
-  }
-
-  async function detect(): Promise<Platform> {
-    const data = (navigator as any).userAgentData;
-    const os = osFromClientHints(data) ?? osFromUserAgent(navigator.userAgent);
-    let arch: string | null = null;
-
-    // On macOS, only `arm` preselects. A Chromium running under Rosetta on Apple
-    // silicon reports `x86`, so treating x86 as proof of an Intel Mac would
-    // send those readers to the slower build with a confident label on it.
-    // An unmarked pair is the honest answer where the answer is unknown.
-    if ((os === 'macos' || os === 'linux') && typeof data?.getHighEntropyValues === 'function') {
-      try {
-        const values = await data.getHighEntropyValues(['architecture', 'bitness']);
-        if (os === 'macos' && values?.architecture === 'arm') arch = 'arm64';
-        if (os === 'linux' && values?.bitness === '64') {
-          if (values.architecture === 'arm') arch = 'arm64';
-          if (values.architecture === 'x86') arch = 'x64';
-        }
-      } catch {
-        arch = null;
-      }
-    }
-
-    return { os, arch };
-  }
-
-  function apply({ os, arch }: Platform) {
-    if (!os) return;
-
-    const note = document.getElementById('platform-note');
-    if (note) note.textContent = NOTES[`${os}-${arch}`] ?? NOTES[os] ?? note.textContent;
-
-    for (const list of document.querySelectorAll<HTMLElement>('[data-builds]')) {
-      const items = [...list.querySelectorAll<HTMLElement>('.build')];
-      const mine = items.filter((item) => item.dataset.os === os);
-      if (mine.length === 0) continue;
-
-      // prepend takes them all at once and keeps the authored order, which is
-      // what puts Apple silicon ahead of Intel on a Mac.
-      list.prepend(...mine);
-
-      // One build for this operating system means detecting the system
-      // resolved it. Two means the architecture has to say so — and on macOS
-      // only `arm` does. Linux requires an explicitly 64-bit architecture.
-      const chosen =
-        mine.length === 1 ? mine[0] : mine.find((item) => item.dataset.arch === arch) ?? null;
-      if (!chosen) continue;
-
-      chosen.classList.add('is-match');
-      chosen.querySelector('[data-match]')?.removeAttribute('hidden');
-    }
-  }
-
-  detect().then(apply);
+  start({ document, navigator, location });
 </script>
 
 <style>
-  .brew-command {
-    white-space: pre-wrap;
-    overflow-wrap: anywhere;
-  }
-
   .downloads {
     padding-block: 4rem;
   }
 
+  [hidden] {
+    display: none !important;
+  }
+
   h1 {
-    max-width: 920px;
     margin: 0;
     color: var(--ink);
-    font-size: clamp(3.2rem, 9vw, 7rem);
-    line-height: 0.9;
+    font-size: clamp(2.5rem, 6vw, 4rem);
+    line-height: 1.02;
+    letter-spacing: -0.025em;
   }
 
   h2 {
     margin-top: 0;
     color: var(--ink);
-    font-size: clamp(1.5rem, 3vw, 2.1rem);
-    line-height: 1.08;
+    font-size: 1.5rem;
+    line-height: 1.2;
   }
 
   section {
     margin-top: 3rem;
   }
 
-  .intro {
-    max-width: 860px;
+  p,
+  li {
+    font-size: 1.02rem;
+    line-height: 1.7;
   }
 
-  .lede {
-    margin: 1.35rem 0 0;
-    font-size: clamp(1.15rem, 2vw, 1.42rem);
-    line-height: 1.5;
-  }
-
-  .actions {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 0.75rem;
-    margin-top: 1.6rem;
-  }
-
-  .button {
-    display: inline-flex;
-    min-height: 44px;
-    align-items: center;
-    justify-content: center;
-    border-radius: 7px;
-    padding: 0 1rem;
-    font-weight: 700;
-    text-decoration: none;
-  }
-
-  .primary {
-    background: var(--accent);
-    color: var(--ink-on-accent);
-  }
-
-  .secondary {
-    background: var(--panel);
-    color: var(--ink);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
+  section:not(.maker) > p {
+    max-width: 74ch;
   }
 
   .sr-only {
@@ -407,150 +315,304 @@ cargo run --release -p emu198x-nes -- \
     white-space: nowrap;
   }
 
-  .platform-panel {
-    margin-top: 1.5rem;
-    border-radius: var(--radius);
-    padding: 1.25rem 1.4rem;
-    background: var(--panel);
-    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm);
+  .lede {
+    margin: 1rem 0 0;
+    font-size: 1.25rem;
+    line-height: 1.5;
+  }
+
+  .release {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.25rem 1rem;
+    margin: 0.5rem 0 0;
+    font-size: 1rem;
+  }
+
+  /* The two questions a visitor can answer: which machine, which computer. */
+  .finder {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 19rem);
+    gap: 0.75rem 1.5rem;
+    align-items: end;
+    margin-top: 2.5rem;
+  }
+
+  .computer {
+    display: grid;
+    gap: var(--h-cell);
+  }
+
+  .computer label {
+    color: var(--ink);
+    font-size: var(--h-text-micro);
+    font-weight: var(--h-weight-minor);
+    line-height: var(--h-lh-micro);
+  }
+
+  .select {
+    position: relative;
+    display: block;
+  }
+
+  .select::after {
+    position: absolute;
+    top: calc(50% - 0.3rem);
+    right: 1.1rem;
+    width: 0.45rem;
+    height: 0.45rem;
+    border: solid var(--h-ink-muted);
+    border-width: 0 2px 2px 0;
+    content: '';
+    pointer-events: none;
+    transform: rotate(45deg);
+  }
+
+  select {
+    width: 100%;
+    min-height: calc(var(--h-cell) * 6 + 2px);
+    border: 1px solid var(--h-line);
+    border-radius: 0;
+    padding: 0 2.5rem 0 1rem;
+    appearance: none;
+    background: var(--h-shell);
+    color: var(--ink);
+    font: inherit;
+    cursor: pointer;
+  }
+
+  select:hover {
+    border-color: var(--h-ink-muted);
+  }
+
+  select:focus-visible {
+    outline: 2px solid var(--h-accent);
+    outline-offset: 2px;
+  }
+
+  option {
+    background: var(--h-page);
+    color: var(--ink);
   }
 
   .platform-note {
+    grid-column: 1 / -1;
     margin: 0;
-    color: var(--ink);
-    font-size: 1.02rem;
-    font-weight: 600;
-    line-height: 1.6;
+    font-size: 1rem;
+    line-height: 1.5;
   }
 
-  .platform-detail {
-    max-width: 74ch;
-    margin: 0.7rem 0 0;
+  .makers {
+    margin-top: 1.5rem;
   }
 
-  .machines {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-    gap: 1.1rem;
-    margin: 2rem 0 0;
-    padding: 0;
-    list-style: none;
-  }
-
-  .machine {
-    display: flex;
-    flex-direction: column;
-    gap: 0.85rem;
-    min-width: 0;
-    border-radius: var(--radius);
-    padding: 1.15rem 1.2rem 1.3rem;
-    background: var(--panel);
-    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-sm);
-  }
-
-  .machine-head h3 {
-    margin: 0;
-    color: var(--ink);
-    font-size: 1.16rem;
-    line-height: 1.2;
-  }
-
-  .machine-head h3 a {
-    color: inherit;
-    text-decoration-color: var(--line-strong);
-  }
-
-  .crate {
-    margin: 0.3rem 0 0;
-    font-size: 0.86rem;
-    overflow-wrap: anywhere;
-  }
-
-  .crate code {
-    color: var(--ink-muted);
-  }
-
-  .own-release {
+  .makers ul {
     display: flex;
     flex-wrap: wrap;
-    gap: 0 1rem;
-    margin: 0;
-    font-size: 0.875rem;
-  }
-
-  .builds {
-    display: grid;
-    gap: 0.4rem;
+    gap: 0 1.5rem;
     margin: 0;
     padding: 0;
     list-style: none;
   }
 
-  .build a {
-    display: block;
+  .makers a {
+    display: inline-flex;
+    gap: 0.4rem;
+    align-items: center;
     min-height: 44px;
-    border-radius: 7px;
-    padding: 0.5rem 0.7rem;
-    background: var(--paper);
-    box-shadow: inset 0 0 0 1px var(--line-strong);
-    text-decoration: none;
-  }
-
-  .build-name {
-    display: block;
-    color: var(--accent-strong);
-    font-size: 0.95rem;
     font-weight: 650;
   }
 
-  .build-hint {
-    display: block;
+  .count {
     color: var(--ink-muted);
-    font-size: 0.82rem;
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
   }
 
-  /* The marked build is never marked by colour alone: this label appears with
-     it, and the item moves to the front of its list. */
-  .build-match[hidden] {
+  .no-match {
+    margin-top: 2.5rem;
+  }
+
+  .no-match p {
+    margin: 0 0 1rem;
+    color: var(--ink);
+    overflow-wrap: anywhere;
+  }
+
+  .maker {
+    margin-top: 2.75rem;
+    scroll-margin-top: 1.5rem;
+  }
+
+  .maker h2 {
+    margin: 0 0 0.75rem;
+  }
+
+  .emulators {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .emulator {
+    display: grid;
+    grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr) 15rem;
+    gap: 0.25rem 2rem;
+    align-items: start;
+    border-top: 1px solid var(--line);
+    padding: 1rem 0 0.5rem;
+  }
+
+  .emulator h3 {
+    margin: 0;
+    color: var(--ink);
+    font-size: 1.15rem;
+    line-height: 1.35;
+  }
+
+  .about p,
+  .needs p {
+    margin: 0.15rem 0 0;
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .needs p:first-child {
+    margin-top: 0;
+  }
+
+  .main-download :global(.h-btn) {
+    width: 100%;
+    justify-content: center;
+    padding-inline: 0.5rem;
+  }
+
+  .main-download p {
+    margin: 0 0 0.35rem;
+    color: var(--ink);
+    font-size: 1rem;
+    line-height: 1.5;
+    text-align: center;
+  }
+
+  .pair {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 0.5rem;
+  }
+
+  .others {
+    grid-column: 1 / -1;
+  }
+
+  summary {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    width: 15rem;
+    min-height: 2.25rem;
+    margin-left: auto;
+    color: var(--accent-strong);
+    cursor: pointer;
+    list-style: none;
+  }
+
+  summary::-webkit-details-marker {
     display: none;
   }
 
-  .build-match {
-    display: block;
-    margin-top: 0.25rem;
-    color: var(--ink);
-    font-size: 0.78rem;
-    font-weight: 700;
-    letter-spacing: 0.04em;
-    text-transform: uppercase;
+  summary::after {
+    width: 0.4rem;
+    height: 0.4rem;
+    margin-top: -0.2rem;
+    border: solid currentColor;
+    border-width: 0 2px 2px 0;
+    content: '';
+    transform: rotate(45deg);
   }
 
-  .build.is-match a {
-    background: var(--accent-soft);
-    box-shadow: inset 0 0 0 2px var(--accent);
+  .others[open] summary::after {
+    margin-top: 0.2rem;
+    transform: rotate(225deg);
   }
 
-  p,
-  li {
+  .panel {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 1rem 2.5rem;
+    margin: 0.5rem 0 1rem;
+    padding: 1.25rem 1.5rem;
+    background: var(--panel);
+  }
+
+  .builds {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .builds li {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 0.75rem;
+    align-items: baseline;
     color: var(--ink-muted);
-    font-size: 1.02rem;
-    line-height: 1.7;
+    font-size: 1rem;
   }
 
-  @media (hover: hover) and (pointer: fine) {
-    .primary:hover {
-      background: var(--accent-strong);
-      color: var(--ink-on-accent);
+  .builds a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
+  }
+
+  .more p {
+    margin: 0;
+    font-size: 1rem;
+  }
+
+  .more pre {
+    margin: 0.5rem 0 1rem;
+    padding: 0.75rem 1rem;
+    border-radius: 0;
+    box-shadow: none;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 760px) {
+    .finder,
+    .panel {
+      grid-template-columns: minmax(0, 1fr);
     }
 
-    .secondary:hover {
-      background: var(--paper-strong);
-      color: var(--accent-strong);
+    .emulator {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 0.5rem;
+      padding: 1.25rem 0 0.75rem;
     }
 
-    .build a:hover {
-      background: var(--accent-soft);
-      box-shadow: inset 0 0 0 1px var(--accent);
+    .main-download {
+      margin-top: 0.5rem;
+    }
+
+    .main-download :global(.h-btn) {
+      min-height: 3rem;
+    }
+
+    summary {
+      width: 100%;
+      min-height: 2.75rem;
+      margin: 0;
+    }
+
+    .builds a {
+      min-height: 2.75rem;
+    }
+
+    .panel {
+      padding: 1rem;
     }
   }
 </style>

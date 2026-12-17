@@ -53,8 +53,8 @@ test('the five release targets are listed, Apple silicon before Intel', () => {
       'aarch64-apple-darwin',
       'x86_64-apple-darwin',
       'x86_64-pc-windows-msvc',
-      'aarch64-unknown-linux-gnu',
       'x86_64-unknown-linux-gnu',
+      'aarch64-unknown-linux-gnu',
     ],
   );
 });
@@ -302,6 +302,17 @@ test('the downloads page derives its machines and its version', () => {
   assert.match(source, /\.builds\.map\(/);
 });
 
+test('a release date is read from the manifest title, and only from that form', async () => {
+  const read = (announcement_title) => readLatestRelease(async () => ({
+    ok: true,
+    json: async () => ({ announcement_tag: 'v0.62.0', announcement_title, releases: [{ artifacts: ['a.zip'] }] }),
+  }));
+  assert.equal((await read('0.62.0 - 2026-12-17')).date, '2026-12-17');
+  for (const title of [undefined, '0.62.0', '0.61.0 - 2026-12-17', 'The big one']) {
+    assert.equal((await read(title)).date, null);
+  }
+});
+
 test('the downloads page states no version number of its own', () => {
   const source = readFileSync(DOWNLOADS, 'utf8');
   assert.deepEqual(source.match(/\b\d+\.\d+\.\d+\b/g), null);
@@ -318,14 +329,6 @@ test('the downloads page has dropped the --no-default-features example', () => {
   // flag told readers to make a build they did not need.
   assert.ok(!readFileSync(DOWNLOADS, 'utf8').includes('--no-default-features'));
 });
-
-// "Detection reorders and marks; it never removes an archive" used to be
-// checked here by grepping the script for five spellings. It caught
-// `.remove()` and let `li.hidden = true` and `li.style.display = "none"`
-// straight through, either of which hides all 120 archives. The check now
-// lives in tests/downloads-detection.test.mjs, which runs the real script
-// against a document and asserts the reachable links come out as they went
-// in — a property no new spelling gets around.
 
 // A version that updates itself inside a sentence whose evidence does not.
 // The /systems/ run-report said "all thirty of release {version}'s Apple

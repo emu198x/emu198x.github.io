@@ -1,53 +1,20 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-import { stripTypeScriptTypes } from 'node:module';
-import { dirname, join } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { detect, finds, start } from '../src/scripts/downloads.js';
 
 /**
- * The downloads page promises, in its own copy, that every one of the 120
- * archives stays in front of the reader: detection reorders and marks, and
- * never filters. The gate on that promise used to be a list of spellings —
- * `.remove()`, `removeChild`, `innerHTML`, `display: none`,
- * `setAttribute('hidden'` — and a blacklist has as many doors as the DOM has
- * ways to hide a node. `li.hidden = true` and `li.style.display = "none"`
- * both walked through it, and either one hides every archive on the page.
+ * The downloads page's script shows the buttons for one operating system and
+ * searches the list. Two promises are worth a gate:
  *
- * So this runs the page's real detection script against a document and asks
- * the property instead: the set of reachable download links must come out
- * exactly as it went in. Any way of removing or hiding a list item fails it,
- * including ways nobody has thought of.
+ * - Choosing a computer never takes a download away. This runs the real script
+ *   against a document and compares the reachable links before and after, so
+ *   any way of hiding one fails, including ways nobody has thought of.
+ * - A search can hide emulators, because the visitor asked it to, and clearing
+ *   it brings every one of them back.
  *
- * One limit worth stating: this document knows nothing of CSS, so a class
- * that hides through a stylesheet would not change the count. The last check
- * covers that from the other side — every class the script adds is looked up
- * in the page's own stylesheet and must not carry a hiding declaration.
+ * The document knows nothing of CSS or layout, so what a visitor sees is
+ * checked in a browser by the accessibility sweep.
  */
-
-// Node prints an ExperimentalWarning for stripTypeScriptTypes. The report a
-// test run prints is its results; other warnings still come through.
-process.removeAllListeners('warning');
-process.on('warning', (warning) => {
-  if (warning.name !== 'ExperimentalWarning') console.warn(warning);
-});
-
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
-const DOWNLOADS = join(ROOT, 'src/pages/downloads/index.astro');
-const source = readFileSync(DOWNLOADS, 'utf8');
-
-function pageScript() {
-  const open = source.indexOf('<script>');
-  const close = source.indexOf('</script>', open);
-  assert.ok(open !== -1 && close !== -1, 'the downloads page has no detection script');
-  return source.slice(open + '<script>'.length, close);
-}
-
-function pageStyles() {
-  const open = source.indexOf('<style>');
-  const close = source.indexOf('</style>', open);
-  return open === -1 ? '' : source.slice(open + '<style>'.length, close);
-}
 
 // --- the smallest document the script can be honest in -----------------------
 
@@ -133,6 +100,20 @@ class Element {
   removeAttribute(name) {
     this.attributes.delete(name);
   }
+
+  get value() {
+    return this.attributes.get('value') ?? '';
+  }
+  set value(value) {
+    this.attributes.set('value', String(value));
+  }
+  addEventListener(type, listener) {
+    (this.listeners ??= []).push({ type, listener });
+  }
+  fire(type) {
+    for (const { type: on, listener } of this.listeners ?? []) if (on === type) listener({ preventDefault() {} });
+  }
+  focus() {}
 
   get textContent() {
     return this.text + this.childNodes.map((child) => child.textContent).join('');
@@ -220,42 +201,54 @@ function element(tag, attributes, children = []) {
   return node;
 }
 
-const MACHINES = ['emu198x-spectrum', 'emu198x-c64', 'emu198x-amiga'];
-const BUILDS = [
-  { os: 'macos', arch: 'arm64', target: 'aarch64-apple-darwin', ext: 'tar.gz' },
-  { os: 'macos', arch: 'x64', target: 'x86_64-apple-darwin', ext: 'tar.gz' },
-  { os: 'windows', arch: 'x64', target: 'x86_64-pc-windows-msvc', ext: 'zip' },
-  { os: 'linux', arch: 'arm64', target: 'aarch64-unknown-linux-gnu', ext: 'tar.gz' },
-  { os: 'linux', arch: 'x64', target: 'x86_64-unknown-linux-gnu', ext: 'tar.gz' },
+const EMULATORS = [
+  { group: 'Commodore', crate: 'emu198x-amiga', terms: ['Commodore Amiga', 'Commodore', 'A500', 'A1200'] },
+  { group: 'Commodore', crate: 'emu198x-c64', terms: ['Commodore 64 and 128', 'Commodore', 'C64', 'C128'] },
+  { group: 'Other', crate: 'emu198x-amstrad-cpc', terms: ['Amstrad CPC', 'Amstrad', 'CPC 464', 'CPC 6128'] },
+  { group: 'Other', crate: 'emu198x-sega-mega-drive', terms: ['Mega Drive', 'Sega', 'Genesis'] },
 ];
+const BUILDS = [
+  ['macos', 'aarch64-apple-darwin.tar.gz'],
+  ['macos', 'x86_64-apple-darwin.tar.gz'],
+  ['windows', 'x86_64-pc-windows-msvc.zip'],
+  ['linux', 'x86_64-unknown-linux-gnu.tar.gz'],
+  ['linux', 'aarch64-unknown-linux-gnu.tar.gz'],
+];
+const url = (crate, file) => `https://github.com/emu198x/emu198x/releases/download/v0.5.0/${crate}-${file}`;
 
-function buildDocument() {
-  const root = new Element('body');
-  const note = element('p', { id: 'platform-note' });
-  note.textContent = 'Every build for every machine is listed below.';
-  root.append(note);
+function emulator({ crate, terms }, builds = BUILDS) {
+  const link = ([, file]) => element('a', { href: url(crate, file) });
+  const systems = [...new Set(builds.map(([os]) => os))];
+  return element('li', { 'data-emulator': '', 'data-terms': JSON.stringify(terms) }, [
+    ...systems.map((os) => element('div', { 'data-main': os, hidden: '' }, builds.filter(([on]) => on === os).map(link))),
+    element('details', {}, [element('summary', {}, [element('span', { 'data-others-label': '' })]), ...builds.map(link)]),
+  ]);
+}
 
-  for (const crate of MACHINES) {
-    root.append(
-      element(
-        'ul',
-        { 'data-builds': '' },
-        BUILDS.map((build) =>
-          element('li', { class: 'build', 'data-os': build.os, 'data-arch': build.arch }, [
-            element('a', {
-              href: `https://github.com/emu198x/emu198x/releases/download/v0.5.0/${crate}-${build.target}.${build.ext}`,
-            }, [element('span', { 'data-match': '', hidden: '' })]),
-          ]),
-        ),
-      ),
-    );
-  }
-
+function buildDocument(list = EMULATORS.map((entry) => emulator(entry))) {
+  const groups = new Map();
+  list.forEach((node, at) => {
+    const name = EMULATORS[at].group;
+    if (!groups.has(name)) groups.set(name, element('section', { 'data-group': '' }));
+    groups.get(name).append(node);
+  });
+  const root = element('body', {}, [
+    element('div', { id: 'finder', hidden: '' }, [
+      element('input', { id: 'find' }),
+      element('select', { id: 'platform' }),
+      element('p', { id: 'platform-note', hidden: '' }),
+    ]),
+    element('nav', { id: 'makers' }),
+    element('p', { id: 'search-status' }),
+    element('div', { id: 'no-match', hidden: '' }, [
+      element('span', { id: 'no-match-query' }),
+      element('button', { id: 'clear-search' }),
+    ]),
+    ...groups.values(),
+  ]);
   const document = {
     getElementById: (id) => root.querySelector(`[id="${id}"]`),
     querySelectorAll: (selector) => root.querySelectorAll(selector),
-    querySelector: (selector) => root.querySelector(selector),
-    body: root,
   };
   return { document, root };
 }
@@ -268,7 +261,7 @@ function buildDocument() {
  * but carries aria-hidden is gone for a screen reader; one with tabindex="-1"
  * is gone for the keyboard. Both leave the DOM untouched, so a check that only
  * looked at display and visibility would call them reachable and let the page
- * quietly stop offering 90 of its 120 archives to some of its readers.
+ * quietly stop offering most of its archives to some of its readers.
  *
  * Known limit, stated rather than left to be discovered: this walks the tree,
  * it does not lay it out. Hiding by clipping — height 0 with overflow hidden,
@@ -295,120 +288,135 @@ function reachableDownloads(root) {
   return found;
 }
 
-async function runDetection(navigator) {
-  const { document, root } = buildDocument();
-  const body = stripTypeScriptTypes(pageScript(), { mode: 'strip' });
-  const run = new Function('document', 'navigator', `${body}\nreturn detect().then(apply);`);
-  const before = reachableDownloads(root);
-  await run(document, navigator);
-  return { root, before, after: reachableDownloads(root) };
+async function open(navigator, { location, list } = {}) {
+  const page = buildDocument(list);
+  const before = new Set(reachableDownloads(page.root));
+  start({ document: page.document, navigator, location });
+  const get = (id) => page.document.getElementById(id);
+  return {
+    ...page,
+    get,
+    before,
+    reachable: () => new Set(reachableDownloads(page.root)),
+    buttons: () => page.root.querySelectorAll('[data-main]').filter((main) => !main.hidden)
+      .map((main) => main.querySelectorAll('a').map((link) => link.getAttribute('href'))),
+    shown: () => page.root.querySelectorAll('[data-emulator]')
+      .filter((node) => !node.hidden && !node.parentNode.hidden).length,
+    type: (query) => {
+      get('find').value = query;
+      get('find').fire('input');
+    },
+    pick: (platform) => {
+      get('platform').value = platform;
+      get('platform').fire('change');
+    },
+  };
 }
 
-const APPLE_SILICON = {
-  userAgent: 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/140',
-  userAgentData: {
-    platform: 'macOS',
-    getHighEntropyValues: async () => ({ architecture: 'arm' }),
-  },
-};
+const SAFARI = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 Version/26.0 Safari/605.1.15';
+const MAC = { userAgent: SAFARI, maxTouchPoints: 0 };
 
-const WINDOWS_NO_HINTS = {
-  userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/605.1.15 Safari/605.1.15',
-};
+// --- which system -------------------------------------------------------------
 
-const UNKNOWN = { userAgent: 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36' };
-
-// --- the property ------------------------------------------------------------
-
-test('detection leaves every download link reachable — Apple silicon', async () => {
-  const { before, after } = await runDetection(APPLE_SILICON);
-  assert.equal(before.length, MACHINES.length * BUILDS.length);
-  assert.equal(after.length, before.length, 'detection changed how many archives a reader can reach');
-  assert.deepEqual([...after].sort(), [...before].sort(), 'detection changed which archives are reachable');
-});
-
-test('detection leaves every download link reachable — Windows, no client hints', async () => {
-  const { before, after } = await runDetection(WINDOWS_NO_HINTS);
-  assert.deepEqual([...after].sort(), [...before].sort());
-});
-
-test('detection leaves every download link reachable — platform not recognised', async () => {
-  const { before, after } = await runDetection(UNKNOWN);
-  assert.deepEqual(after, before, 'an unrecognised platform changed the list');
-});
-
-// Without this the property above is satisfied by a script that does nothing,
-// and a harness that silently failed to run it would report a pass.
-test('detection does reorder and mark, which is what it is allowed to do', async () => {
-  const { root } = await runDetection(APPLE_SILICON);
-  for (const list of root.querySelectorAll('[data-builds]')) {
-    const [first] = list.querySelectorAll('.build');
-    assert.equal(first.dataset.os, 'macos');
-    assert.equal(first.dataset.arch, 'arm64');
-    assert.ok(first.classList.contains('is-match'));
-    assert.equal(first.querySelector('[data-match]').hidden, false, 'the match label stayed hidden');
-    assert.equal(list.querySelectorAll('.build').length, BUILDS.length);
-  }
-});
-
-// The document above has no CSS, so a hiding class would not move the count.
-// Every class the script adds is checked against the page's own stylesheet
-// instead: a rule that hides `.build` through a class is the same filter by
-// another route.
-test('no class the script adds hides anything in the page stylesheet', async () => {
-  const { root } = await runDetection(APPLE_SILICON);
-  const added = new Set();
-  for (const item of root.querySelectorAll('.build')) {
-    for (const name of item.classList.set) if (name !== 'build') added.add(name);
-  }
-  assert.ok(added.size > 0, 'the script marked nothing, so this check proved nothing');
-
-  const styles = pageStyles();
-  for (const name of added) {
-    const rules = [...styles.matchAll(new RegExp(`\\.${name}\\b[^{]*\\{([^}]*)\\}`, 'g'))];
-    for (const [, body] of rules) {
-      assert.doesNotMatch(
-        body,
-        /display\s*:\s*none|visibility\s*:\s*hidden|content-visibility\s*:\s*hidden/,
-        `.${name} hides the item it is added to`,
-      );
-    }
-  }
-});
-
-for (const [architecture, expected] of [['arm', 'arm64'], ['x86', 'x64']]) {
-  test(`Linux ${expected} is marked without hiding other downloads`, async () => {
-    const { root, before, after } = await runDetection({
-      userAgent: 'Mozilla/5.0 (X11; Linux)',
-      userAgentData: {
-        platform: 'Linux',
-        getHighEntropyValues: async () => ({ architecture, bitness: '64' }),
-      },
-    });
-    assert.deepEqual([...after].sort(), [...before].sort());
-    for (const list of root.querySelectorAll('[data-builds]')) {
-      const matches = [...list.querySelectorAll('.build')].filter(item => item.classList.contains('is-match'));
-      assert.equal(matches.length, 1);
-      assert.equal(matches[0].dataset.os, 'linux');
-      assert.equal(matches[0].dataset.arch, expected);
-    }
+for (const [name, navigator, os] of [
+  ['Chrome on a Mac', { userAgent: '', userAgentData: { platform: 'macOS' } }, 'macos'],
+  ['Safari', MAC, 'macos'],
+  ['Windows with no client hints', { userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }, 'windows'],
+  ['Chrome on Linux', { userAgent: '', userAgentData: { platform: 'Linux' } }, 'linux'],
+  ['Firefox on Linux', { userAgent: 'Mozilla/5.0 (X11; Linux x86_64; rv:145.0) Gecko/20100101 Firefox/145.0' }, 'linux'],
+  ['an iPad asking for desktop pages', { userAgent: SAFARI, maxTouchPoints: 5 }, null],
+  ['an iPhone', { userAgent: 'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X)' }, null],
+  ['Android', { userAgent: 'Mozilla/5.0 (Linux; Android 16; Pixel 9)' }, null],
+  ['Android with client hints', { userAgent: '', userAgentData: { platform: 'Android' } }, null],
+  ['Chrome OS', { userAgent: 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0)' }, null],
+]) {
+  test(`${name}: ${os ?? 'no system is chosen, and the page says why'}`, async () => {
+    assert.equal(detect(navigator), os);
+    const page = await open(navigator);
+    assert.equal(page.get('platform').value, os ?? '');
+    assert.equal(page.get('platform-note').hidden, os !== null);
   });
 }
 
-for (const bitness of [undefined, '32']) {
-  test(`Linux with ${bitness ?? 'unknown'} bitness offers both builds without a match`, async () => {
-    const { root, before, after } = await runDetection({
-      userAgent: 'Mozilla/5.0 (X11; Linux)',
-      userAgentData: {
-        platform: 'Linux',
-        getHighEntropyValues: async () => ({ architecture: 'arm', bitness }),
-      },
-    });
-    assert.deepEqual([...after].sort(), [...before].sort());
-    for (const list of root.querySelectorAll('[data-builds]')) {
-      const items = [...list.querySelectorAll('.build')];
-      assert.ok(items.slice(0, 2).every(item => item.dataset.os === 'linux'));
-      assert.ok(items.every(item => !item.classList.contains('is-match')));
-    }
+// --- choosing never takes a download away -------------------------------------
+
+test('a Mac is offered both processors for every emulator, Apple silicon first', async () => {
+  const page = await open(MAC);
+  assert.deepEqual(page.buttons(), EMULATORS.map(({ crate }) => [url(crate, BUILDS[0][1]), url(crate, BUILDS[1][1])]));
+  assert.equal(page.get('finder').hidden, false);
+});
+
+for (const os of ['macos', 'windows', 'linux', '']) {
+  test(`choosing ${os || 'no computer'} leaves every download reachable`, async () => {
+    const page = await open(MAC);
+    page.pick(os);
+    assert.equal(page.before.size, EMULATORS.length * BUILDS.length);
+    assert.deepEqual(page.reachable(), page.before);
+    assert.deepEqual(page.buttons(), os
+      ? EMULATORS.map(({ crate }) => BUILDS.filter(([on]) => on === os).map(([, file]) => url(crate, file)))
+      : []);
   });
 }
+
+test('an emulator with no build for the system offers its list', async () => {
+  const list = EMULATORS.map((entry, at) => emulator(entry, at === 0 ? BUILDS.slice(0, 2) : BUILDS));
+  const page = await open({ userAgent: 'Mozilla/5.0 (Windows NT 10.0)' }, { list });
+  assert.equal(page.buttons().length, EMULATORS.length - 1);
+  assert.equal(list[0].querySelector('[data-others-label]').textContent, 'Choose a download');
+  assert.equal(list[1].querySelector('[data-others-label]').textContent, 'Other downloads');
+});
+
+test('a chosen computer lasts for the visit, and the next visit detects again', async () => {
+  const first = await open(MAC);
+  first.pick('windows');
+  const second = await open(MAC);
+  assert.equal(second.get('platform').value, 'macos');
+});
+
+// --- search -------------------------------------------------------------------
+
+for (const [query, crates] of [
+  ['a1200', ['emu198x-amiga']],
+  ['CPC 6128', ['emu198x-amstrad-cpc']],
+  ['cpc6128', ['emu198x-amstrad-cpc']],
+  ['megadrive', ['emu198x-sega-mega-drive']],
+  ['genesis', ['emu198x-sega-mega-drive']],
+  ['commodore', ['emu198x-amiga', 'emu198x-c64']],
+  ['commodore 64', ['emu198x-c64']],
+  ['c 64', ['emu198x-c64']],
+  ['playstation', []],
+  ['rive', []],
+]) {
+  test(`searching for "${query}" finds ${crates.join(' and ') || 'nothing'}`, () => {
+    assert.deepEqual(EMULATORS.filter(({ terms }) => finds(query, terms)).map(({ crate }) => crate), crates);
+  });
+}
+
+test('a search hides the rest, and clearing it brings every download back', async () => {
+  const page = await open(MAC);
+  page.type('amiga');
+  assert.equal(page.shown(), 1);
+  assert.equal(page.get('search-status').textContent, '1 emulator found.');
+  page.type('');
+  assert.equal(page.shown(), EMULATORS.length);
+  assert.deepEqual(page.reachable(), page.before);
+  assert.equal(page.get('makers').hidden, false);
+});
+
+test('a search that finds nothing says so and offers the whole list', async () => {
+  const page = await open(MAC);
+  page.type('playstation');
+  assert.equal(page.shown(), 0);
+  assert.equal(page.get('no-match').hidden, false);
+  assert.equal(page.get('no-match-query').textContent, 'playstation');
+  page.get('clear-search').fire('click');
+  assert.equal(page.get('find').value, '');
+  assert.equal(page.get('no-match').hidden, true);
+  assert.deepEqual(page.reachable(), page.before);
+});
+
+test('a link can open the page on one emulator', async () => {
+  const page = await open(MAC, { location: { search: '?q=amiga' } });
+  assert.equal(page.get('find').value, 'amiga');
+  assert.equal(page.shown(), 1);
+});
