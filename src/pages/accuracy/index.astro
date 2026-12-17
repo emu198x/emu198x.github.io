@@ -2,6 +2,7 @@
 import BaseLayout from '@layouts/BaseLayout.astro';
 import { loadSiteData } from '@lib/site-data.js';
 import { bootCapture, isCaptured } from '@lib/fleet.js';
+import { machineName } from '@lib/machine-names.js';
 
 const { fleet, evidence } = loadSiteData();
 
@@ -198,7 +199,7 @@ const referenceSources = [
           <tbody>
             {rows.map(({ entry, evidence, bootLabel }) => (
               <tr>
-                <td><a href={`/systems/${entry.machineId}/`}>{entry.machineId}</a></td>
+                <td><a href={`/systems/${entry.machineId}/`}>{machineName(entry)}</a></td>
                 <td>{evidence.ownCrates}</td>
                 <td>{evidence.sharedCrates}</td>
                 <td>{bootLabel}</td>

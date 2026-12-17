@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { detect, finds, start } from '../src/scripts/downloads.js';
+import { detect, finds, startDownloads, startSearch } from '../src/scripts/downloads.js';
 
 /**
  * The downloads page's script shows the buttons for one operating system and
@@ -291,7 +291,8 @@ function reachableDownloads(root) {
 async function open(navigator, { location, list } = {}) {
   const page = buildDocument(list);
   const before = new Set(reachableDownloads(page.root));
-  start({ document: page.document, navigator, location });
+  startDownloads({ document: page.document, navigator });
+  startSearch({ document: page.document, location });
   const get = (id) => page.document.getElementById(id);
   return {
     ...page,

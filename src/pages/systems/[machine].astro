@@ -8,20 +8,27 @@
  */
 import BrowserPlayer from '../../components/BrowserPlayer.astro';
 import BaseLayout from '@layouts/BaseLayout.astro';
+import Breadcrumbs from '@198x-ui/components/Breadcrumbs.astro';
+import MainDownloads from '@components/MainDownloads.astro';
+import { loadEmulators } from '@lib/emulators.js';
+import { byModel, machineName, modelName } from '@lib/machine-names.js';
 import { loadSiteData } from '@lib/site-data.js';
 import { bootCapture, softwareCapture, isCaptured } from '@lib/fleet.js';
 
 export async function getStaticPaths() {
   const { fleet, evidence } = loadSiteData();
+  const { emulators } = await loadEmulators();
+  const byCrate = new Map(emulators.map((emulator) => [emulator.crate, emulator]));
   return fleet.map((entry) => ({
     params: { machine: entry.machineId },
-    props: { entry, evidence: evidence.get(entry.machineId) },
+    props: { entry, evidence: evidence.get(entry.machineId), emulator: byCrate.get(entry.crate) },
   }));
 }
 
-const { entry, evidence } = Astro.props;
-// The official product name keeps Color; the registry key remains unchanged.
-const pageName = entry.machineId === 'nintendo-game-boy-color' ? 'Nintendo Game Boy Color' : entry.machineId;
+const { entry, evidence, emulator } = Astro.props;
+const name = machineName(entry);
+const others = emulator.machines.filter(({ machineId }) => machineId !== entry.machineId).sort(byModel);
+const released = emulator.builds.length > 0;
 // The boot capture, asked for by kind through the fleet module — the one
 // definition of "captured" this site has, shared with /systems/ and
 // /accuracy/ so all three answer the same for the same fleet.
@@ -42,13 +49,25 @@ const software = softwareCapture(entry);
 ---
 
 <BaseLayout
-  title={pageName}
-  description={`Emu198x evidence for ${pageName}: boot capture, crate coverage, and open work.`}
+  title={name}
+  description={`${name} in Emu198x: what it needs, how to get it, and how far it runs.`}
 >
   <main class="container machine" data-pagefind-body>
-    <p class="eyebrow">System</p>
-    <h1>{entry.machineId}</h1>
-    <p class="lede">Ships from <code>{entry.crate}</code>.</p>
+    <Breadcrumbs items={[{ label: 'Systems', href: `/systems/#${entry.crate}` }, { label: name }]} />
+    <h1>{name}</h1>
+
+    <div class="get">
+      <div class="get-about">
+        <p>
+          Runs in the {emulator.name} emulator, <code>{entry.crate}</code>.
+          {emulator.needs && ` ${emulator.needs}`}
+        </p>
+        {released && (
+          <p><a href={`/downloads/#${entry.crate}`}>All its downloads</a></p>
+        )}
+      </div>
+      {released && <div class="get-main"><MainDownloads emulator={emulator} /></div>}
+    </div>
 
     {['commodore-amiga-a500-rev6a-pal', 'commodore-amiga-a2000cr-rev6-pal'].includes(entry.machineId) && (
       <p>Use Kickstart 2.04 for this PAL board. Kickstart 1.3 currently leaves a white screen; see the <a href="https://github.com/emu198x/emu198x/issues/2237">firmware compatibility issue</a>.</p>
@@ -94,6 +113,17 @@ const software = softwareCapture(entry);
       </>
     )}
 
+    {others.length > 0 && (
+      <>
+        <h2>Other models in this emulator</h2>
+        <ul class="others">
+          {others.map((machine) => (
+            <li><a href={`/systems/${machine.machineId}/`}>{modelName(machine)}<span class="sr-only">, {machineName(machine)}</span></a></li>
+          ))}
+        </ul>
+      </>
+    )}
+
     <h2>Evidence</h2>
     <dl class="evidence">
       <div class="evidence-row">
@@ -120,6 +150,12 @@ const software = softwareCapture(entry);
   </main>
 </BaseLayout>
 
+<script>
+  import { chooseSystem, detect } from '../../scripts/downloads.js';
+
+  chooseSystem(document, detect(navigator));
+</script>
+
 <style>
   .machine {
     padding-top: 4rem;
@@ -128,17 +164,68 @@ const software = softwareCapture(entry);
   }
 
   h1 {
-    margin: 0;
-    font-size: clamp(2.25rem, 6vw, 3.5rem);
-    line-height: 0.98;
-  }
-
-  .lede {
-    font-size: 1.1rem;
-  }
-
-  .lede code {
+    margin: 0.75rem 0 0;
     color: var(--ink);
+    font-size: clamp(2.25rem, 6vw, 3.5rem);
+    line-height: 1.05;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  .get {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1rem 2.5rem;
+    align-items: center;
+    margin: 1.5rem 0 2.5rem;
+    border-block: 1px solid var(--line);
+    padding-block: 1.25rem;
+  }
+
+  .get-about {
+    flex: 1 1 20rem;
+  }
+
+  .get-about p {
+    margin: 0;
+    font-size: 1.1rem;
+    line-height: 1.55;
+  }
+
+  .get-about p + p {
+    margin-top: 0.35rem;
+  }
+
+  .get-about code {
+    white-space: nowrap;
+    color: var(--ink);
+    font-size: 0.9em;
+  }
+
+  .get-main {
+    flex: 0 1 15rem;
+    min-width: 13rem;
+  }
+
+  @media (max-width: 760px) {
+    .get-main {
+      flex: 1 1 100%;
+    }
+  }
+
+  .others {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1.25rem;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .others a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 2.25rem;
   }
 
   h2 {

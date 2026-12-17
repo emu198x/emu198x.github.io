@@ -8,7 +8,7 @@ import { loadSiteData } from '../src/lib/site-data.js';
 
 const release = { repo: 'emu198x/emu198x', tag: 'v0.5.0', version: '0.5.0' };
 const builds = [{ file: 'one.zip' }];
-const machine = (machineId, crate, over = {}) => ({ machineId, crate, release, builds, ...over });
+const machine = (machineId, crate, over = {}) => ({ machineId, crate, release, builds, captures: [], ...over });
 
 test('machines that ship in one program are one entry', () => {
   const list = listEmulators({
@@ -27,8 +27,28 @@ test('an emulator with no description is listed under its crate name', () => {
   assert.deepEqual(entry.builds, builds);
 });
 
-test('an emulator with no archives is left out', () => {
-  assert.deepEqual(listEmulators({ matrix: [machine('new', 'emu198x-new', { builds: [] })], descriptions: {} }), []);
+test('an emulator with no archives is listed with no downloads', () => {
+  const [entry] = listEmulators({ matrix: [machine('new', 'emu198x-new', { builds: [] })], descriptions: {} });
+  assert.deepEqual(entry.builds, []);
+});
+
+test('what a visitor supplies is one sentence, with any note after it', () => {
+  const needs = (words) => listEmulators({
+    matrix: [machine('x', 'emu198x-x')], descriptions: { 'emu198x-x': { name: 'X', maker: 'X', models: [], ...words } },
+  })[0].needs;
+  assert.equal(needs({ roms: 'a ROM' }), 'You supply a ROM.');
+  assert.equal(needs({ roms: null, note: 'Disks need a BIOS.' }), 'No system ROM needed. Disks need a BIOS.');
+  assert.equal(listEmulators({ matrix: [machine('x', 'emu198x-x')], descriptions: {} })[0].needs, null);
+});
+
+test('the picture is a machine with a boot capture, the described one if it has one', () => {
+  const boot = (hasImage) => ({ captures: [{ kind: 'boot', hasImage }] });
+  const pictured = (matrix) => listEmulators({
+    matrix, descriptions: { 'emu198x-x': { name: 'X', maker: 'X', models: [], roms: null, play: 'pal' } },
+  })[0].pictured?.machineId ?? null;
+  assert.equal(pictured([machine('ntsc', 'emu198x-x', boot(true)), machine('pal', 'emu198x-x', boot(true))]), 'pal');
+  assert.equal(pictured([machine('ntsc', 'emu198x-x', boot(true)), machine('pal', 'emu198x-x', boot(false))]), 'ntsc');
+  assert.equal(pictured([machine('ntsc', 'emu198x-x')]), null);
 });
 
 test('the browser link prefers the machine its description names', () => {

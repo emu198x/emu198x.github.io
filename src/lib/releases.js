@@ -88,6 +88,9 @@ export const TARGETS = [
   },
 ];
 
+/** Each operating system once, as [os, label], in the order above. */
+export const SYSTEMS = [...new Map(TARGETS.map(({ os, osLabel }) => [os, osLabel]))];
+
 const SEMVER = /^\d+\.\d+\.\d+$/;
 
 /**

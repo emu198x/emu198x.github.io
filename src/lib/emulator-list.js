@@ -1,27 +1,37 @@
 /**
- * The downloads page's list: one entry per emulator, grouped by maker.
+ * One entry per emulator, grouped by maker: the list /downloads/ and /systems/
+ * both show.
  *
- * The registry has a row for every board, and a row is not a download: the
- * Amiga's fourteen share one program. The page used to show a card for each
- * row, so the same five archives appeared fourteen times over. This joins the
- * rows that ship in one program, and adds what `src/data/emulators.js` says
- * about it.
+ * The registry has a row for every board, and a visitor looks for a program:
+ * the Amiga's fourteen rows are one download. Those pages used to show a card
+ * for each row, so the same five archives appeared fourteen times over. This
+ * joins the rows that ship in one program, and adds what
+ * `src/data/emulators.js` says about it.
  */
+import { machineName } from './machine-names.js';
+import { isCaptured } from './fleet.js';
 
 /** The heading for makers with a single emulator. */
 export const OTHER_MAKERS = 'Other makers';
 
+const needs = ({ roms, note }) =>
+  [roms ? `You supply ${roms}.` : 'No system ROM needed.', note].filter(Boolean).join(' ');
+
+/** The preferred machine if it passes, or the first that does, or null. */
+const pick = (machines, preferred, passes) =>
+  [machines.find(({ machineId }) => machineId === preferred), ...machines].find((machine) => machine && passes(machine)) ?? null;
+
 const byName = (a, b) => a.name.localeCompare(b.name, 'en', { numeric: true });
 
 /**
- * One entry per crate with at least one archive. `playerFor` says whether a
+ * One entry per crate, with no builds if it has not been released. `playerFor`
+ * says whether a
  * machine has a browser player; the entry links to the first that does, or to
  * the one its description names.
  */
 export function listEmulators({ matrix, descriptions, playerFor = () => null }) {
   const crates = new Map();
   for (const machine of matrix) {
-    if (machine.builds.length === 0) continue;
     if (!crates.has(machine.crate)) crates.set(machine.crate, []);
     crates.get(machine.crate).push(machine);
   }
@@ -30,22 +40,23 @@ export function listEmulators({ matrix, descriptions, playerFor = () => null }) 
     const described = descriptions[crate];
     const { release, builds } = machines[0];
     const machineIds = machines.map((machine) => machine.machineId);
-    const playable = [described?.play, ...machineIds].find((id) => id && playerFor(id));
+    const playable = pick(machines, described?.play, ({ machineId }) => playerFor(machineId))?.machineId;
     const entry = {
       crate,
       described: described !== undefined,
       name: described?.name ?? crate,
       maker: described?.maker ?? OTHER_MAKERS,
       models: described?.models ?? [],
-      roms: described?.roms,
-      note: described?.note ?? null,
+      needs: described ? needs(described) : null,
       playPath: playable ? `/systems/${playable}/` : null,
+      machines,
+      pictured: pick(machines, described?.play, isCaptured),
       release,
       builds,
     };
     return {
       ...entry,
-      terms: [entry.name, entry.maker, ...entry.models, ...(described?.also ?? []), crate, ...machineIds],
+      terms: [entry.name, entry.maker, ...entry.models, ...(described?.also ?? []), crate, ...machines.map(machineName), ...machineIds],
     };
   });
 }
