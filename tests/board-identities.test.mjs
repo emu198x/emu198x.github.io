@@ -3,7 +3,9 @@ import assert from 'node:assert/strict';
 import {boardProfiles, browserPlayerFor} from '../src/lib/browser-player.js';
 import {loadSiteData} from '../src/lib/site-data.js';
 import {bootScreenshots, captureTargets} from '../src/data/boot-screenshots.js';
-import {existsSync} from 'node:fs';
+import {existsSync, readFileSync} from 'node:fs';
+import {createRequire} from 'node:module';
+import {dirname, join} from 'node:path';
 
 const family = (id, ids) => ({id, aliases: [], variants: ids.map(id => ({id}))});
 
@@ -299,4 +301,25 @@ test('the verified A500 PAL browser constructor is labelled by its A501 profile'
     assert.equal(browserPlayerFor(id, [family(id, [profile])]), null, id);
   }
   assert.equal(browserPlayerFor('commodore-amiga', [entry]), null);
+});
+
+// An alias finds a family, and a family opens on its default model. A board
+// reached only that way showed another board's player: the Issue 5 Spectrum's
+// page ran an Issue 3, and the Atmos's page an Oric-1.
+test('no page opens its player on another board', () => {
+  const require = createRequire(import.meta.url);
+  const catalog = JSON.parse(readFileSync(join(dirname(require.resolve('@emu198x/player/package.json')), 'catalog.json')));
+  // Each of these is the board its family opens on.
+  const defaults = {
+    'acorn-atom': 'acorn-atom-base',
+    'acorn-electron': 'acorn-electron',
+    'jupiter-ace': 'jupiter-ace-3k',
+    'memotech-mtx': 'mtx500',
+    'sinclair-zx-spectrum': 'spectrum_issue3_48k',
+  };
+  for (const {machineId} of loadSiteData().fleet) {
+    const player = browserPlayerFor(machineId, catalog);
+    if (!player || (player.entry.variants?.length ?? 0) < 2 || player.variant) continue;
+    assert.equal(player.entry.defaultVariant, defaults[machineId], `${machineId} opens on ${player.entry.defaultVariant}`);
+  }
 });
