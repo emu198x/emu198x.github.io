@@ -11,6 +11,7 @@ import {
   buildMatrix,
   checksumsUrl,
   readLatestRelease,
+  readReleases,
   releaseUrl,
 } from '../src/lib/releases.js';
 
@@ -35,6 +36,14 @@ function releaseAssets(...machines) {
   return new Set(
     machines.flatMap((machine) => TARGETS.map((target) => assetName(machine.crate, target))),
   );
+}
+
+/** Emu198x's own release, as readReleases returns it. */
+function suite(assets, version = '0.5.0') {
+  return {
+    main: { repo: 'emu198x/emu198x', tag: `v${version}`, version, releaseAssets: assets },
+    families: new Map(),
+  };
 }
 
 test('the five release targets are listed, Apple silicon before Intel', () => {
@@ -114,10 +123,10 @@ test('a machine with no crate fails rather than building a broken name', () => {
 
 test('download URLs carry the version tag', () => {
   assert.equal(
-    assetUrl('0.5.0', 'emu198x-c64-x86_64-unknown-linux-gnu.tar.gz'),
+    assetUrl(suite().main, 'emu198x-c64-x86_64-unknown-linux-gnu.tar.gz'),
     'https://github.com/emu198x/emu198x/releases/download/v0.5.0/emu198x-c64-x86_64-unknown-linux-gnu.tar.gz',
   );
-  assert.equal(releaseUrl('0.5.0'), 'https://github.com/emu198x/emu198x/releases/tag/v0.5.0');
+  assert.equal(releaseUrl(suite().main), 'https://github.com/emu198x/emu198x/releases/tag/v0.5.0');
 });
 
 test('downloads use the latest public manifest for both version and files', async () => {
@@ -163,8 +172,7 @@ test('an unavailable or invalid public release manifest fails the build', async 
 test('the matrix gives every machine every artifact the release contains', () => {
   const matrix = buildMatrix({
     machines: [SPECTRUM, ATOM],
-    version: '0.5.0',
-    releaseAssets: releaseAssets(SPECTRUM, ATOM),
+    releases: suite(releaseAssets(SPECTRUM, ATOM)),
   });
   assert.equal(matrix.length, 2);
   for (const machine of matrix) {
@@ -182,8 +190,7 @@ test('machines sharing a shipped crate keep their links and count archives once'
   const c128 = { machineId: 'commodore-c128', crate: 'emu198x-c64' };
   const matrix = buildMatrix({
     machines: [c64, c128, SPECTRUM],
-    version: '0.5.0',
-    releaseAssets: releaseAssets(c64, SPECTRUM),
+    releases: suite(releaseAssets(c64, SPECTRUM)),
   });
   assert.deepEqual(matrix.map(machine => machine.machineId), [c64.machineId, c128.machineId, SPECTRUM.machineId]);
   assert.deepEqual(matrix[0].builds, matrix[1].builds);
@@ -196,8 +203,7 @@ test('the matrix omits an artifact the release did not publish', () => {
   assets.delete(assetName(SPECTRUM.crate, TARGETS[2]));
   const [spectrum] = buildMatrix({
     machines: [SPECTRUM],
-    version: '0.5.0',
-    releaseAssets: assets,
+    releases: suite(assets),
   });
   assert.equal(spectrum.builds.length, 4);
   assert.ok(spectrum.builds.every((build) => assets.has(build.file)));
@@ -206,8 +212,7 @@ test('the matrix omits an artifact the release did not publish', () => {
 test('the matrix keeps the registry fields it was handed', () => {
   const [spectrum] = buildMatrix({
     machines: [SPECTRUM],
-    version: '0.5.0',
-    releaseAssets: releaseAssets(SPECTRUM),
+    releases: suite(releaseAssets(SPECTRUM)),
   });
   assert.equal(spectrum.machineId, 'sinclair-zx-spectrum');
   assert.equal(spectrum.crate, 'emu198x-spectrum');
@@ -216,7 +221,7 @@ test('the matrix keeps the registry fields it was handed', () => {
 
 test('one checksum file covers the whole release', () => {
   assert.equal(
-    checksumsUrl('0.5.0'),
+    checksumsUrl(suite().main),
     'https://github.com/emu198x/emu198x/releases/download/v0.5.0/sha256.sum',
   );
 });
@@ -224,8 +229,7 @@ test('one checksum file covers the whole release', () => {
 test('the matrix keeps the registry order it was handed', () => {
   const matrix = buildMatrix({
     machines: [ATOM, SPECTRUM],
-    version: '0.5.0',
-    releaseAssets: releaseAssets(ATOM, SPECTRUM),
+    releases: suite(releaseAssets(ATOM, SPECTRUM)),
   });
   assert.deepEqual(
     matrix.map((machine) => machine.machineId),
@@ -235,13 +239,14 @@ test('the matrix keeps the registry order it was handed', () => {
 
 test('an unreleased version string fails rather than linking nowhere', () => {
   const assets = releaseAssets(SPECTRUM);
-  assert.throws(() => buildMatrix({ machines: [SPECTRUM], version: 'latest', releaseAssets: assets }), /not a released version/);
-  assert.throws(() => buildMatrix({ machines: [SPECTRUM], version: 'v0.5.0', releaseAssets: assets }), /not a released version/);
-  assert.throws(() => buildMatrix({ machines: [SPECTRUM], version: undefined, releaseAssets: assets }), /not a released version/);
+  const withVersion = (version) => ({ main: { ...suite(assets).main, version }, families: new Map() });
+  assert.throws(() => buildMatrix({ machines: [SPECTRUM], releases: suite(assets, 'latest') }), /not a released version/);
+  assert.throws(() => buildMatrix({ machines: [SPECTRUM], releases: suite(assets, 'v0.5.0') }), /not a released version/);
+  assert.throws(() => buildMatrix({ machines: [SPECTRUM], releases: withVersion(undefined) }), /not a released version/);
 });
 
 test('an empty registry fails rather than rendering a page with no downloads', () => {
-  assert.throws(() => buildMatrix({ machines: [], version: '0.5.0', releaseAssets: new Set() }), /no machines/);
+  assert.throws(() => buildMatrix({ machines: [], releases: suite(new Set()) }), /no machines/);
 });
 
 test('the live registry joins every machine to the current target set', async () => {
@@ -251,8 +256,19 @@ test('the live registry joins every machine to the current target set', async ()
   const { fleet } = loadSiteData();
   const matrix = buildMatrix({
     machines: fleet,
-    version: '0.5.0',
-    releaseAssets: releaseAssets(...fleet),
+    releases: {
+      ...suite(releaseAssets(...fleet)),
+      families: new Map(
+        fleet
+          .filter((machine) => machine.releaseRepository)
+          .map((machine) => [machine.crate, {
+            repo: machine.releaseRepository,
+            tag: `${machine.crate}-v0.5.0`,
+            version: '0.5.0',
+            releaseAssets: releaseAssets(machine),
+          }]),
+      ),
+    },
   });
 
   assert.equal(archiveCount(matrix), new Set(fleet.map(machine => machine.crate)).size * TARGETS.length);
@@ -282,7 +298,7 @@ test('the downloads page derives its machines and its version', () => {
   const source = readFileSync(DOWNLOADS, 'utf8');
   assert.match(source, /loadSiteData\(\)/);
   assert.match(source, /buildMatrix/);
-  assert.match(source, /readLatestRelease\(\)/);
+  assert.match(source, /readReleases\(fleet\)/);
   assert.match(source, /\.builds\.map\(/);
 });
 
@@ -342,6 +358,68 @@ test('published Linux ARM64 archives are reachable alongside x86-64', () => {
     'emu198x-spectrum-aarch64-unknown-linux-gnu.tar.gz',
     'emu198x-spectrum-x86_64-unknown-linux-gnu.tar.gz',
   ]);
-  const [machine] = buildMatrix({ machines: [SPECTRUM], version: '0.29.0', releaseAssets: assets });
+  const [machine] = buildMatrix({ machines: [SPECTRUM], releases: suite(assets, '0.29.0') });
   assert.deepEqual(new Set(machine.builds.map(build => build.file)), assets);
+});
+
+const CPC464 = {
+  machineId: 'amstrad-cpc464',
+  crate: 'emu198x-amstrad-cpc',
+  releaseRepository: 'emu198x/amstrad-cpc',
+};
+const CPC6128 = { ...CPC464, machineId: 'amstrad-cpc6128' };
+
+function manifests(tags) {
+  const fetched = [];
+  const fetchImpl = async (url) => {
+    fetched.push(url);
+    const repo = url.match(/github\.com\/([^/]+\/[^/]+)\//)[1];
+    const { tag, assets } = tags[repo] ?? {};
+    return {
+      ok: tag !== undefined,
+      status: 404,
+      async json() {
+        return { announcement_tag: tag, releases: [{ artifacts: [...assets] }] };
+      },
+    };
+  };
+  return { fetched, fetchImpl };
+}
+
+test('an emulator released from its own repository takes its version and files from there', async () => {
+  const { fetched, fetchImpl } = manifests({
+    'emu198x/emu198x': { tag: 'v0.5.0', assets: releaseAssets(SPECTRUM, CPC464) },
+    'emu198x/amstrad-cpc': { tag: 'emu198x-amstrad-cpc-v0.6.1', assets: releaseAssets(CPC464) },
+  });
+  const machines = [CPC464, CPC6128, SPECTRUM];
+  const releases = await readReleases(machines, fetchImpl);
+  assert.equal(fetched.length, 2, 'machines that share an emulator share one request');
+
+  const [cpc464, cpc6128, spectrum] = buildMatrix({ machines, releases });
+  assert.deepEqual(cpc464.builds, cpc6128.builds);
+  assert.equal(cpc464.builds.length, TARGETS.length);
+  assert.equal(
+    cpc464.builds[0].url,
+    'https://github.com/emu198x/amstrad-cpc/releases/download/emu198x-amstrad-cpc-v0.6.1/emu198x-amstrad-cpc-aarch64-apple-darwin.tar.gz',
+  );
+  assert.equal(
+    checksumsUrl(cpc464.release),
+    'https://github.com/emu198x/amstrad-cpc/releases/download/emu198x-amstrad-cpc-v0.6.1/sha256.sum',
+  );
+  assert.equal(spectrum.release.version, '0.5.0');
+});
+
+test('a family release that is missing, or is for something else, fails the build', async () => {
+  const main = { tag: 'v0.5.0', assets: releaseAssets(SPECTRUM) };
+  await assert.rejects(
+    readReleases([CPC464], manifests({ 'emu198x/emu198x': main }).fetchImpl),
+    /amstrad-cpc.* returned 404/,
+  );
+  for (const tag of ['v0.6.1', 'emu198x-runtime-amstrad-cpc-v0.6.1', 'emu198x-amstrad-cpc-v0.6.1-rc.1']) {
+    const { fetchImpl } = manifests({
+      'emu198x/emu198x': main,
+      'emu198x/amstrad-cpc': { tag, assets: releaseAssets(CPC464) },
+    });
+    await assert.rejects(readReleases([CPC464], fetchImpl), /not a usable stable release manifest/);
+  }
 });

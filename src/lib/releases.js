@@ -18,6 +18,10 @@
  * number is incidental — the join is read per machine and would be right at
  * any count — but a wrong number in a comment about not guessing is a poor
  * advertisement for the rule.
+ *
+ * Most archives come from Emu198x's own release. A family that releases its
+ * emulator from its own repository says so in the registry
+ * (`release_repository`), and its version and archives are read from there.
  */
 export const REPO = 'emu198x/emu198x';
 
@@ -113,25 +117,31 @@ export function assetName(crate, target, releaseAssets) {
   return `${crate}-${target.id}.${target.ext}`;
 }
 
-export function assetUrl(version, name) {
-  return `https://github.com/${REPO}/releases/download/v${version}/${name}`;
+export function assetUrl({ repo, tag }, name) {
+  return `https://github.com/${repo}/releases/download/${tag}/${name}`;
 }
 
-export function releaseUrl(version) {
-  return `https://github.com/${REPO}/releases/tag/v${version}`;
+export function releaseUrl({ repo, tag }) {
+  return `https://github.com/${repo}/releases/tag/${tag}`;
 }
 
-/** Read the version and archives from the same published cargo-dist manifest. */
-export async function readLatestRelease(fetchImpl = fetch) {
-  const url = `https://github.com/${REPO}/releases/latest/download/dist-manifest.json`;
+/**
+ * Read the version and archives from the same published cargo-dist manifest.
+ *
+ * Emu198x tags its release `vX.Y.Z`. A family repository tags one emulator,
+ * `<crate>-vX.Y.Z`, so a latest release that belongs to something else in the
+ * repository fails here instead of linking the wrong files.
+ */
+export async function readLatestRelease(fetchImpl = fetch, { repo = REPO, tagPrefix = 'v' } = {}) {
+  const url = `https://github.com/${repo}/releases/latest/download/dist-manifest.json`;
   const response = await fetchImpl(url);
   if (!response.ok) {
     throw new Error(`releases: ${url} returned ${response.status}`);
   }
   const manifest = await response.json();
-  const version = typeof manifest?.announcement_tag === 'string'
-    && manifest.announcement_tag.startsWith('v')
-    ? manifest.announcement_tag.slice(1)
+  const tag = manifest?.announcement_tag;
+  const version = typeof tag === 'string' && tag.startsWith(tagPrefix)
+    ? tag.slice(tagPrefix.length)
     : '';
   const error = `releases: ${url} is not a usable stable release manifest`;
   if (!SEMVER.test(version) || !Array.isArray(manifest?.releases)) {
@@ -143,7 +153,25 @@ export async function readLatestRelease(fetchImpl = fetch) {
       .filter((name) => typeof name === 'string' && name.length > 0),
   );
   if (releaseAssets.size === 0) throw new Error(error);
-  return { version, releaseAssets };
+  return { repo, tag, version, releaseAssets };
+}
+
+/**
+ * Emu198x's latest release, and the latest release of each emulator the
+ * registry says comes from its own repository, keyed by crate.
+ */
+export async function readReleases(machines, fetchImpl = fetch) {
+  const repositories = new Map(
+    machines
+      .filter((machine) => machine.releaseRepository)
+      .map((machine) => [machine.crate, machine.releaseRepository]),
+  );
+  const [main, ...own] = await Promise.all([
+    readLatestRelease(fetchImpl),
+    ...[...repositories].map(([crate, repo]) =>
+      readLatestRelease(fetchImpl, { repo, tagPrefix: `${crate}-v` })),
+  ]);
+  return { main, families: new Map([...repositories.keys()].map((crate, i) => [crate, own[i]])) };
 }
 
 /**
@@ -154,8 +182,8 @@ export async function readLatestRelease(fetchImpl = fetch) {
  * once. The aggregate lists every archive in the release, so one link does
  * the same job.
  */
-export function checksumsUrl(version) {
-  return assetUrl(version, 'sha256.sum');
+export function checksumsUrl(release) {
+  return assetUrl(release, 'sha256.sum');
 }
 
 /**
@@ -164,25 +192,30 @@ export function checksumsUrl(version) {
  * reorders and marks what it finds, and someone fetching a build for another
  * machine still has every archive in front of them.
  */
-export function buildMatrix({ machines, version, releaseAssets }) {
-  if (!SEMVER.test(String(version))) {
-    throw new Error(`releases: "${version}" is not a released version number`);
-  }
+export function buildMatrix({ machines, releases }) {
   if (!Array.isArray(machines) || machines.length === 0) {
     throw new Error('releases: the registry handed the download matrix no machines');
   }
 
-  if (!(releaseAssets instanceof Set)) {
-    throw new Error('releases: no release manifest was supplied for the download matrix');
-  }
-
-  return machines.map((machine) => ({
-    ...machine,
-    builds: TARGETS.flatMap((target) => {
-      const file = assetName(machine.crate, target, releaseAssets);
-      return releaseAssets.has(file) ? [{ target, file, url: assetUrl(version, file) }] : [];
-    }),
-  }));
+  return machines.map((machine) => {
+    const release = machine.releaseRepository
+      ? releases?.families?.get(machine.crate)
+      : releases?.main;
+    if (!(release?.releaseAssets instanceof Set)) {
+      throw new Error(`releases: no release manifest was supplied for ${machine.crate}`);
+    }
+    if (!SEMVER.test(String(release.version))) {
+      throw new Error(`releases: "${release.version}" is not a released version number`);
+    }
+    return {
+      ...machine,
+      release,
+      builds: TARGETS.flatMap((target) => {
+        const file = assetName(machine.crate, target, release.releaseAssets);
+        return release.releaseAssets.has(file) ? [{ target, file, url: assetUrl(release, file) }] : [];
+      }),
+    };
+  });
 }
 
 /** The count the page publishes, measured from the matrix it just built. */
