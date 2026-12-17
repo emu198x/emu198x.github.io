@@ -78,7 +78,7 @@ const software = softwareCapture(entry);
     {captured ? (
       <figure class="capture-figure">
         <div class="frame">
-          <img src={boot.image} alt={boot.title} loading="lazy" />
+          <img src={boot.image} alt={boot.title} width={boot.shape.width} height={boot.shape.height} style={`aspect-ratio: ${boot.shape.ratio.toFixed(4)}`} loading="lazy" />
         </div>
         <figcaption>
           <span class="caption">{boot.caption}</span>
@@ -103,7 +103,7 @@ const software = softwareCapture(entry);
         </p>
         <figure class="capture-figure">
           <div class="frame">
-            <img src={software.image} alt={software.title} loading="lazy" />
+            <img src={software.image} alt={software.title} width={software.shape.width} height={software.shape.height} style={`aspect-ratio: ${software.shape.ratio.toFixed(4)}`} loading="lazy" />
           </div>
           <figcaption>
             <span class="caption">{software.caption}</span>
@@ -250,7 +250,7 @@ const software = softwareCapture(entry);
   .frame img {
     width: 100%;
     height: auto;
-    object-fit: contain;
+    object-fit: fill; /* the shape of the machine's own screen, not of its file */
     image-rendering: pixelated;
   }
 

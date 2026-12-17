@@ -21,6 +21,8 @@
  *   note     Anything a visitor would otherwise find out too late.
  *   play     Which machine's page to open for the browser player, when the
  *            first one with a player is not the obvious choice.
+ *   picture  Which machine's capture to show for it, when not the one in
+ *            play. A PAL machine shows a picture made for NTSC flattened.
  */
 export const EMULATORS = {
   'emu198x-acorn-atom': {
@@ -194,6 +196,7 @@ export const EMULATORS = {
     also: ['Sega Master System', 'SMS', 'Master System 2', 'Mark 3'],
     roms: null,
     play: 'sega-master-system-pal',
+    picture: 'sega-master-system',
   },
   'emu198x-sega-mega-drive': {
     name: 'Mega Drive',
@@ -202,6 +205,7 @@ export const EMULATORS = {
     also: ['Sega Mega Drive', 'Sega Genesis'],
     roms: null,
     play: 'sega-mega-drive-europe',
+    picture: 'sega-mega-drive-japan',
   },
   'emu198x-sega-sg-1000': {
     name: 'SG-1000',
