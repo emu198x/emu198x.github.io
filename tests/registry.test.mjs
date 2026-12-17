@@ -80,3 +80,35 @@ milestone = "Acorn Atom 100%"
 test('a duplicate machine_id fails', () => {
   assert.throws(() => readRegistry(fixture(`${ONE}${ONE}`)), /duplicate.*sinclair-zx-spectrum/s);
 });
+
+const CPC = (machine, release = '') => `
+[[system]]
+machine_id = "${machine}"
+crate = "emu198x-amstrad-cpc"
+label = "system:cpc"
+milestone = "Amstrad CPC 100%"
+${release}
+`;
+const OWN = 'release_repository = "emu198x/amstrad-cpc"';
+
+test('reads the repository an emulator is released from', () => {
+  const [cpc, spectrum] = readRegistry(fixture(CPC('amstrad-cpc464', OWN) + ONE));
+  assert.equal(cpc.releaseRepository, 'emu198x/amstrad-cpc');
+  assert.ok(!('releaseRepository' in spectrum));
+});
+
+test('a release repository outside the project fails', () => {
+  assert.throws(
+    () => readRegistry(fixture(CPC('amstrad-cpc464', 'release_repository = "someone/else"'))),
+    /amstrad-cpc464 has release_repository/,
+  );
+});
+
+test('machines that share an emulator must agree where it is released', () => {
+  for (const toml of [
+    CPC('amstrad-cpc464', OWN) + CPC('amstrad-cpc6128'),
+    CPC('amstrad-cpc464') + CPC('amstrad-cpc6128', OWN),
+  ]) {
+    assert.throws(() => readRegistry(fixture(toml)), /disagree about release_repository/);
+  }
+});

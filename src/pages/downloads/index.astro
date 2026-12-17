@@ -7,7 +7,7 @@ import {
   archiveCount,
   buildMatrix,
   checksumsUrl,
-  readLatestRelease,
+  readReleases,
   releaseUrl,
 } from '@lib/releases.js';
 
@@ -17,7 +17,9 @@ import {
 // wrong when the release grew. Nothing is typed here now: a machine added
 // upstream appears here after its archives are published.
 const { fleet } = loadSiteData();
-const { version, releaseAssets } = await readLatestRelease();
+const releases = await readReleases(fleet);
+const { main } = releases;
+const { version } = main;
 
 // The human name lives on the machine's boot capture, so the name a reader
 // sees here is the name /systems/ shows on the same machine's card. A machine
@@ -25,8 +27,7 @@ const { version, releaseAssets } = await readLatestRelease();
 // under its registry id — a missing display name must not remove a download.
 const matrix = buildMatrix({
   machines: fleet.map((entry) => ({ ...entry, name: bootCapture(entry)?.name ?? entry.machineId })),
-  version,
-  releaseAssets,
+  releases,
 }).filter((machine) => machine.builds.length > 0);
 if (matrix.length === 0) {
   throw new Error(`releases: v${version} has no archives matching the machine registry`);
@@ -36,6 +37,7 @@ if (matrix.length === 0) {
 const machineCount = matrix.length;
 const targetCount = TARGETS.length;
 const archives = archiveCount(matrix);
+const ownReleases = matrix.some((machine) => machine.releaseRepository);
 const example = matrix.find((machine) => machine.crate === 'emu198x-spectrum') ?? matrix[0];
 const exampleArchive = example.builds[0].file;
 const exampleDir = exampleArchive.replace(/\.(?:tar\.(?:gz|xz|zst)|zip)$/, '');
@@ -56,7 +58,7 @@ const exampleDir = exampleArchive.replace(/\.(?:tar\.(?:gz|xz|zst)|zip)$/, '');
         Linux or Windows.
       </p>
       <div class="actions" data-pagefind-ignore>
-        <a class="button primary" href={releaseUrl(version)}>Release {version} notes</a>{' '}
+        <a class="button primary" href={releaseUrl(main)}>Release {version} notes</a>{' '}
         <a class="button secondary" href="https://github.com/emu198x/emu198x/releases">
           All releases
         </a>{' '}
@@ -119,6 +121,12 @@ emu198x-spectrum --help</code></pre>
               <p class="crate"><code>{machine.crate}</code></p>
             </div>
             <pre class="brew-command" tabindex="0"><code>brew install emu198x/tap/{machine.crate}</code></pre>
+            {machine.releaseRepository && (
+              <p class="own-release">
+                <a href={releaseUrl(machine.release)}><span class="sr-only">{machine.name} </span>{machine.release.version} release notes</a>{' '}
+                <a href={checksumsUrl(machine.release)}><span class="sr-only">{machine.name} </span>checksums</a>
+              </p>
+            )}
             <ul class="builds" data-builds>
               {machine.builds.map((build) => (
                 <li class="build" data-os={build.target.os} data-arch={build.target.arch}>
@@ -140,11 +148,17 @@ emu198x-spectrum --help</code></pre>
       <h2>Check what you downloaded</h2>
       <p>
         Every archive in the release carries a SHA-256 sum, and{' '}
-        <a href={checksumsUrl(version)}>one file lists them all</a>. Each
+        <a href={checksumsUrl(main)}>one file lists them all</a>. Each
         archive also ships its own <code>.sha256</code> beside it on the
         release page. Hash the file you fetched and compare it with the line
         for that name:
       </p>
+      {ownReleases && (
+        <p>
+          A machine that shows its own version number above is released
+          separately, so its checksums are in the file linked there.
+        </p>
+      )}
       <pre tabindex="0"><code>shasum -a 256 {exampleArchive}</code></pre>
     </section>
 
@@ -454,6 +468,14 @@ cargo run --release -p emu198x-nes -- \
 
   .crate code {
     color: var(--ink-muted);
+  }
+
+  .own-release {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 1rem;
+    margin: 0;
+    font-size: 0.875rem;
   }
 
   .builds {

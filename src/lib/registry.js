@@ -4,7 +4,8 @@
  * `docs/status/systems.toml` is the one place the project's four naming
  * vocabularies meet, and every join in it is stated and never inferred —
  * three attempts to infer them by pattern produced wrong answers. The site
- * reads exactly the four fields below and nothing else; that is the contract.
+ * reads exactly the four fields below, and `release_repository` where a family
+ * releases its own emulator, and nothing else; that is the contract.
  *
  * Every breach throws. The bug this file exists to prevent was a step that
  * skipped silently and reported success.
@@ -42,6 +43,7 @@ export function readRegistry(sourceRoot) {
   }
 
   const seen = new Set();
+  const releases = new Map();
   const machines = entries.map((entry, index) => {
     for (const field of FIELDS) {
       if (typeof entry[field] !== 'string' || entry[field].length === 0) {
@@ -53,11 +55,23 @@ export function readRegistry(sourceRoot) {
       throw new Error(`registry: duplicate machine_id ${entry.machine_id}`);
     }
     seen.add(entry.machine_id);
+    const releaseRepository = entry.release_repository;
+    if (releaseRepository !== undefined && !/^emu198x\/[a-z0-9-]+$/.test(releaseRepository)) {
+      throw new Error(
+        `registry: ${entry.machine_id} has release_repository ${releaseRepository}, not an emu198x repository`,
+      );
+    }
+    const stated = releases.get(entry.crate);
+    if (releases.has(entry.crate) && stated !== releaseRepository) {
+      throw new Error(`registry: machines that share ${entry.crate} disagree about release_repository`);
+    }
+    releases.set(entry.crate, releaseRepository);
     return {
       machineId: entry.machine_id,
       crate: entry.crate,
       label: entry.label,
       milestone: entry.milestone,
+      ...(releaseRepository && { releaseRepository }),
     };
   });
 
