@@ -228,7 +228,7 @@ test('SG owners have exact captures and cannot substitute the old PAL clock or a
     assert.ok(capture?.hasImage);
     assert.equal(capture.image,`/media/boot/${id}.png`);
     assert.ok(capture.capture.args.includes(id));
-    assert.match(capture.caption,/Project-written/);
+    assert.match(capture.caption,/Our own test card/);
   }
   assert.ok(!captureTargets().some(c=>c.machineId==='sega-sg-1000'));
 });

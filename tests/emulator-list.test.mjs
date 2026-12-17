@@ -82,8 +82,9 @@ test('every description belongs to an emulator in the registry', () => {
   for (const { crate, machineId } of loadSiteData().fleet) crates.set(crate, [...(crates.get(crate) ?? []), machineId]);
   // The package's own copy: public/emulators is only there after a build.
   const catalog = JSON.parse(readFileSync(new URL('../node_modules/@emu198x/player/catalog.json', import.meta.url), 'utf8'));
-  for (const [crate, { name, maker, models, roms, play }] of Object.entries(EMULATORS)) {
+  for (const [crate, { name, maker, models, roms, play, picture }] of Object.entries(EMULATORS)) {
     assert.ok(crates.has(crate), `${crate} is described and is not in the registry`);
+    if (picture) assert.ok(crates.get(crate).includes(picture), `${crate} pictures ${picture}, which it does not run`);
     assert.ok(name && maker && Array.isArray(models), `${crate} is missing a name, maker or models`);
     assert.ok(roms === null || roms.length > 0, `${crate} does not say which ROMs it needs`);
     if (play) {

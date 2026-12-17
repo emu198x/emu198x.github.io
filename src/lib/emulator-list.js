@@ -50,7 +50,7 @@ export function listEmulators({ matrix, descriptions, playerFor = () => null }) 
       needs: described ? needs(described) : null,
       playPath: playable ? `/systems/${playable}/` : null,
       machines,
-      pictured: pick(machines, described?.play, isCaptured),
+      pictured: pick(machines, described?.picture ?? described?.play, isCaptured),
       release,
       builds,
     };

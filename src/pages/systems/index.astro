@@ -46,7 +46,7 @@ const variantRows = fleet.flatMap((entry) =>
               <li id={crate} data-emulator data-terms={JSON.stringify(terms)}>
                 <a class="frame" href={`/systems/${shown.machineId}/`} tabindex="-1" aria-hidden="true">
                   {capture ? (
-                    <img src={capture.image} alt="" loading="lazy" decoding="async" />
+                    <img src={capture.image} alt="" width={capture.shape.width} height={capture.shape.height} style={`aspect-ratio: ${capture.shape.ratio.toFixed(4)}`} class:list={{ tall: capture.shape.ratio < 4 / 3 }} loading="lazy" decoding="async" />
                   ) : (
                     <span>No capture yet</span>
                   )}
@@ -218,10 +218,18 @@ const variantRows = fleet.flatMap((entry) =>
     text-decoration: none;
   }
 
+  /* Each picture has the shape of the machine's own screen. Fill the frame the
+     longer way and leave the rest dark. */
   .frame img {
     width: 100%;
+    height: auto;
+    object-fit: fill;
+  }
+
+  .frame img.tall {
+    width: auto;
     height: 100%;
-    object-fit: contain;
+    min-height: 0;
   }
 
   .frame span {

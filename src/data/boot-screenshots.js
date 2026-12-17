@@ -1,5 +1,6 @@
 import { existsSync } from 'node:fs';
 import { resolve, sep } from 'node:path';
+import { screenShape } from '../lib/screen-shape.js';
 
 const romRoot = '~/.emu198x/roms';
 
@@ -111,6 +112,102 @@ const spectrumVariants = [
     `${romRoot}/timex-tc2048/tc2048.rom`,
   ]),
 ];
+
+// Consoles with nothing to show until a cartridge goes in. Emu198x's own test
+// card, built from source in test-data/test-cards, gives them one.
+const testCard = (pkg, file, frames, models, extra = {}) => models.map(([machineId, name, model, shows]) => ({
+  id: machineId,
+  machineId,
+  name,
+  kind: 'boot',
+  title: `Emu198x test card on the ${name}`,
+  group: 'Extended',
+  image: `/media/boot/${machineId}.png`,
+  caption: `Our own test card, running on the ${name}. ${shows}${/pal|europe/.test(machineId) ? ' The circle is flattened, as a picture made for NTSC was on a PAL television.' : ''}`,
+  rightsNote: 'Captured from a cartridge we wrote, built from source in this project. No third-party software is involved.',
+  ...extra.record,
+  capture: {
+    package: pkg,
+    args: [
+      ...(model ? ['--model', model] : []),
+      ...(extra.args ?? []),
+      '--cart', `{source}/test-data/test-cards/${file}`,
+      '--frames', String(frames),
+      '--screenshot', '{output}',
+    ],
+    requiredFiles: [`{source}/test-data/test-cards/${file}`, ...(extra.requiredFiles ?? [])],
+  },
+}));
+
+const systemRom = (name) => ({
+  rightsNote: `Captured from a cartridge we wrote, started by a locally supplied ${name} system ROM. The ROM is not distributed.`,
+});
+
+const masterSystem = 'It shows 52 of the machine’s 64 colours at once, by changing the palette as the screen is drawn.';
+const tms9918 = 'It shows all 15 colours the machine has.';
+const megaDrive = 'It takes its colours from three palettes in turn, and its name from the console’s region.';
+const snes = 'Each column of colour changes on every line of the screen.';
+
+const testCards = [
+  ...testCard('emu198x-sega-master-system', 'sega-master-system.sms', 120, [
+    ['sega-master-system', 'Master System', 'sms-ntsc', masterSystem],
+    ['sega-master-system-pal', 'PAL Master System', 'sms-pal', masterSystem],
+    ['sega-master-system-japan', 'Japanese Master System', 'sms-japan-ntsc', masterSystem],
+    ['sega-master-system-1-ntsc', 'Master System 1', 'sms1-ntsc', masterSystem],
+    ['sega-master-system-1-pal', 'PAL Master System 1', 'sms1-pal', masterSystem],
+    ['sega-master-system-2-ntsc', 'Master System II', 'sms2-ntsc', masterSystem],
+    ['sega-master-system-2-pal', 'PAL Master System II', 'sms2-pal', masterSystem],
+    ['sega-mark-iii', 'Mark III', 'mark-iii', masterSystem],
+  ]),
+  ...testCard('emu198x-sega-game-gear', 'sega-game-gear.gg', 120, [
+    ['sega-game-gear', 'Game Gear', null, 'The colours are chosen from the 4,096 the machine can make.'],
+  ]),
+  ...testCard('emu198x-sega-sg-1000', 'sega-sg-1000.sg', 120, [
+    ['sega-sg-1000-ntsc', 'SG-1000', 'sega-sg-1000-ntsc', tms9918],
+    ['sega-sg-1000-pal', 'PAL SG-1000', 'sega-sg-1000-pal', tms9918],
+    ['sega-sg-1000-ii-ntsc', 'SG-1000 II', 'sega-sg-1000-ii-ntsc', tms9918],
+  ]),
+  ...testCard('emu198x-sega-mega-drive', 'sega-mega-drive.gen', 120, [
+    ['sega-mega-drive-japan', 'Japanese Mega Drive', 'mega-drive-japan', megaDrive],
+    ['sega-genesis', 'Genesis', 'genesis', megaDrive],
+    ['sega-mega-drive-europe', 'European Mega Drive', 'mega-drive-europe', megaDrive],
+  ]),
+  ...testCard('emu198x-snes', 'nintendo-snes.sfc', 120, [
+    ['nintendo-snes-ntsc', 'SNES', 'snes-ntsc', snes],
+    ['nintendo-snes-pal', 'PAL SNES', 'snes-pal', snes],
+  ]),
+  ...testCard('emu198x-sord-m5', 'sord-m5.bin', 400, [
+    ['sord-m5-ntsc', 'Sord M5', 'sord-m5-ntsc', tms9918],
+    ['sord-m5-pal', 'PAL Sord M5', 'sord-m5-pal', tms9918],
+  ], { record: systemRom('Sord M5'), requiredFiles: [`${romRoot}/sord-m5/sord-m5.rom`] }),
+  ...testCard('emu198x-snk-neo-geo', 'snk-neo-geo.zip', 900, [
+    ['snk-neo-geo', 'Neo Geo AES', null, 'Every tile of the picture is a sprite, with its own set of colours.'],
+  ], {
+    record: {
+      rightsNote: 'Captured from a cartridge we wrote, started by a locally supplied Neo Geo system ROM. The cartridge carries the block of SNK’s program that ROM requires. Neither is distributed.',
+    },
+    requiredFiles: [`${romRoot}/snk-neo-geo/neo-epo.bin`],
+  }),
+];
+
+const colourComputers = [
+  ['tandy-coco', 'TRS-80 Color Computer', 'coco1', 'bas12.rom', '1.2'],
+  ['tandy-coco-2', 'Tandy Color Computer 2', 'coco2', 'bas13.rom', '1.3'],
+].map(([machineId, name, model, rom, version]) => ({
+  id: machineId,
+  machineId,
+  name,
+  kind: 'boot',
+  group: 'Extended',
+  image: `/media/boot/${machineId}.png`,
+  caption: `The ${name} at its startup prompt, with Color BASIC ${version} and Extended Color BASIC 1.1.`,
+  rightsNote: defaultRightsNote,
+  capture: {
+    package: 'emu198x-tandy-coco',
+    args: ['--model', model, '--rom', `${romRoot}/tandy-coco/${rom}`, '--frames', '300', '--screenshot', '{output}'],
+    requiredFiles: [`${romRoot}/tandy-coco/${rom}`, `${romRoot}/tandy-coco/extbas11.rom`],
+  },
+}));
 
 export const bootScreenshots = [
   ...[
@@ -428,39 +525,8 @@ export const bootScreenshots = [
       requiredFiles: [`${romRoot}/microsoft-msx/hb-f1_basic-bios2.rom`, `${romRoot}/microsoft-msx/hb-f1_msx2sub.rom`],
     },
   },
-  {
-    id: 'sega-master-system',
-    machineId: 'sega-master-system',
-    name: 'Sega Master System',
-    group: 'Extended',
-    image: '/media/boot/sega-master-system.png',
-    caption: 'Synthetic boot cartridge: a known colour written through CRAM and the VDP registers.',
-    rightsNote: 'Captured from a synthetic cartridge built from source in this project. No third-party software is involved.',
-    capture: {
-      package: 'emu198x-sega-master-system',
-      args: [
-        '--cart', '{source}/test-data/sega/synthetic-cart/master-system.sms',
-        '--frames', '120',
-        '--screenshot', '{output}',
-      ],
-      requiredFiles: ['{source}/test-data/sega/synthetic-cart/master-system.sms'],
-    },
-  },
-  {
-    id: 'sord-m5',
-    machineId: 'sord-m5-ntsc',
-    name: 'Sord M5',
-    group: 'Extended',
-    image: '/media/boot/sord-m5.png',
-    caption: 'Cartridge title capture. Set EMU198X_BOOT_SORD_M5_CART to publish this image.',
-    capture: {
-      package: 'emu198x-sord-m5',
-      args: ['--model', 'sord-m5-ntsc', '--cart', '{media}', '--frames', '1000', '--screenshot', '{output}'],
-      mediaEnv: 'EMU198X_BOOT_SORD_M5_CART',
-      mediaLabel: 'Sord M5 cartridge',
-      requiredFiles: [`${romRoot}/sord-m5/sord-m5.rom`],
-    },
-  },
+  ...testCards,
+  ...colourComputers,
   {
     id: 'tatung-einstein',
     machineId: 'tatung-einstein',
@@ -567,40 +633,6 @@ export const bootScreenshots = [
       package: 'emu198x-colecovision',
       args: ['--model', 'coleco-colecovision-ntsc', '--bios', `${romRoot}/coleco-colecovision/colecovision.rom`, '--frames', '300', '--screenshot', '{output}'],
       requiredFiles: [`${romRoot}/coleco-colecovision/colecovision.rom`],
-    },
-  },
-  ...[
-    ['sega-sg-1000-ntsc', 'Sega SG-1000 NTSC'],
-    ['sega-sg-1000-pal', 'Sega SG-1000 PAL'],
-    ['sega-sg-1000-ii-ntsc', 'Sega SG-1000 II (early TMS9918 NTSC)'],
-  ].map(([id, name]) => ({
-    id, machineId: id, name, group: 'Extended', image: `/media/boot/${id}.png`,
-    caption: 'Project-written white-backdrop test cartridge after 120 native fields. This checks CPU, I/O and VDP register execution; it does not qualify historical software.',
-    rightsNote: 'Captured from a project-written synthetic cartridge. No third-party software is involved.',
-    capture: {
-      package: 'emu198x-sega-sg-1000',
-      args: ['--model', id, '--cart', '{source}/test-data/sega/synthetic-cart/sg-1000.sg', '--frames', '120', '--screenshot', '{output}'],
-      requiredFiles: ['{source}/test-data/sega/synthetic-cart/sg-1000.sg'],
-    },
-  })),
-  {
-    id: 'sega-game-gear',
-    machineId: 'sega-game-gear',
-    name: 'Sega Game Gear',
-    kind: 'boot',
-    title: 'Game Gear boot',
-    group: 'Extended',
-    image: '/media/boot/sega-game-gear.png',
-    caption: 'Synthetic boot cartridge: a known colour written through CRAM and the VDP registers. The Game Gear has no firmware to boot into, so a cartridge is the only way to show it running at all.',
-    rightsNote: 'Captured from a synthetic cartridge built from source in this project. No third-party software is involved.',
-    capture: {
-      package: 'emu198x-sega-game-gear',
-      args: [
-        '--cart', '{source}/test-data/sega/synthetic-cart/game-gear.gg',
-        '--frames', '120',
-        '--screenshot', '{output}',
-      ],
-      requiredFiles: ['{source}/test-data/sega/synthetic-cart/game-gear.gg'],
     },
   },
   {
@@ -717,7 +749,7 @@ export const bootScreenshots = [
     name: 'Mattel Aquarius',
     group: 'Extended',
     image: '/media/boot/mattel-aquarius.png',
-    caption: 'Aquarius BASIC start prompt.',
+    caption: 'Aquarius BASIC start prompt. The machine changes the background colour while it waits for RETURN.',
     capture: {
       package: 'emu198x-mattel-aquarius',
       args: [
@@ -727,7 +759,7 @@ export const bootScreenshots = [
         '--char',
         `${romRoot}/mattel-aquarius/aquarius-char.rom`,
         '--frames',
-        '300',
+        '900',
         '--screenshot',
         '{output}',
       ],
@@ -1066,7 +1098,8 @@ export function normalizeCaptureTarget(target, parent) {
   if (kind === 'software') {
     requireAcknowledgement(target);
   }
-  const hasImage = existsSync(publicImagePath(target.id, target.image));
+  const imagePath = publicImagePath(target.id, target.image);
+  const hasImage = existsSync(imagePath);
   // A rights note asserts a capture happened. Never carry one for a record
   // whose image doesn't exist — that record is an intent, not evidence.
   const rightsNote = hasImage ? (target.rightsNote ?? defaultRightsNote) : null;
@@ -1074,6 +1107,7 @@ export function normalizeCaptureTarget(target, parent) {
     ...target,
     kind,
     hasImage,
+    shape: hasImage ? screenShape(target.id, imagePath) : null,
     title: target.title ?? `${target.name} ${captureKindLabels[kind]?.toLowerCase() ?? 'capture'}`,
     group: target.group ?? parent?.group,
     systemId: parent?.id ?? target.systemId ?? target.id,
