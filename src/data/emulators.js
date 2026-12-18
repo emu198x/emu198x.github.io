@@ -77,7 +77,7 @@ export const EMULATORS = {
     maker: 'Atari',
     models: ['Four-port', 'Two-port'],
     also: ['SuperSystem'],
-    roms: null,
+    roms: 'the 5200 BIOS',
   },
   'emu198x-atari-7800': {
     name: 'Atari 7800',
