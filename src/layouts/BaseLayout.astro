@@ -10,11 +10,14 @@ import '../styles/global.css';
 interface Props {
   title?: string;
   description?: string;
+  /** A machine's spot ink, on that machine's pages (spotFor). */
+  spot?: { fill: string; ink: string } | null;
 }
 
 const {
   title = 'Emu198x',
   description = 'Public documentation for the Emu198x multi-system emulator suite.',
+  spot = null,
 } = Astro.props;
 
 const pageTitle = title === 'Emu198x' ? title : `${title} - Emu198x`;
@@ -22,8 +25,10 @@ const pageTitle = title === 'Emu198x' ? title : `${title} - Emu198x`;
 
 <!doctype html>
 <!-- data-project gives the page its project colour: the bar under the masthead
-     and the spot ink. See family-visual-identity.md §3 and §7. -->
-<html lang="en" data-project="emu">
+     and the spot ink. A machine's own pages take its colour as the spot ink
+     instead, set inline; the masthead's edge stays the project's.
+     See family-visual-identity.md §3 and §7. -->
+<html lang="en" data-project="emu" style={spot ? `--h-spot: ${spot.fill}; --h-spot-ink: ${spot.ink}` : undefined}>
   <head>
     <meta charset="utf-8" />
     <!-- A browser fixes layer order at the first mention, so this comes before
