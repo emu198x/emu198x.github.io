@@ -120,17 +120,15 @@ test('Timex diagnostic stripes cannot become public boot evidence', () => {
 });
 
 
-test('NES boards select exact regional variants and the old plate proves NTSC only', () => {
+test('NES boards select exact regional variants, and the test card runs on each', () => {
   const entry = family('nintendo-nes', ['nintendo-nes-ntsc', 'nintendo-nes-pal']);
   for (const id of ['nintendo-nes-ntsc', 'nintendo-nes-pal']) {
     assert.deepEqual(browserPlayerFor(id, [entry]), {entry, variant: id});
     assert.equal(browserPlayerFor(id, [family('nintendo-nes', [])]), null);
+    const card = bootScreenshots.find(item => item.machineId === id);
+    assert.deepEqual(card.capture.args.slice(0, 2), ['--model', id]);
   }
   assert.equal(browserPlayerFor('nintendo-nes', [entry]), null);
-  const plate = bootScreenshots.find(item => item.id === 'nes');
-  assert.equal(plate.machineId, 'nintendo-nes-ntsc');
-  assert.deepEqual(plate.capture.args.slice(0, 2), ['--model', 'nintendo-nes-ntsc']);
-  assert.ok(!bootScreenshots.some(item => item.machineId === 'nintendo-nes-pal'));
 });
 
 

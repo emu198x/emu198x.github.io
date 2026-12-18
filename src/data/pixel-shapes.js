@@ -49,10 +49,12 @@ export const pixelShapes = [
 
   // Consoles
   [NTSC_TMS, [
-    'nes', 'colecovision', 'sega-sg-1000-ntsc', 'sega-sg-1000-ii-ntsc', 'sega-master-system',
+    'nintendo-nes-ntsc', 'colecovision', 'sega-sg-1000-ntsc', 'sega-sg-1000-ii-ntsc', 'sega-master-system',
     'sega-master-system-japan', 'sega-master-system-1-ntsc', 'sega-master-system-2-ntsc', 'sega-mark-iii',
   ]],
-  [1.388, ['sega-master-system-pal', 'sega-master-system-1-pal', 'sega-master-system-2-pal']],
+  [1.388, [
+    'sega-master-system-pal', 'sega-master-system-1-pal', 'sega-master-system-2-pal', 'nintendo-nes-pal',
+  ]],
   [1.3753, ['sega-sg-1000-pal']],
   [NTSC_TMS / 2, ['nintendo-snes-ntsc']],
   [1.388 / 2, ['nintendo-snes-pal']],
@@ -63,6 +65,9 @@ export const pixelShapes = [
   [NTSC_FINE, ['atari-5200', 'atari-7800']],
 
   // Handhelds
-  [1, ['game-boy']],
+  [1, [
+    'nintendo-game-boy', 'nintendo-game-boy-pocket', 'nintendo-super-game-boy', 'nintendo-super-game-boy-2',
+    'nintendo-game-boy-color', 'nintendo-game-boy-advance',
+  ]],
   [6 / 5, ['sega-game-gear']],
 ];

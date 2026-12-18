@@ -142,6 +142,7 @@ export const EMULATORS = {
     also: ['Nintendo Game Boy', 'Gameboy', 'DMG', 'GBC', 'GBA', 'SGB', 'Colour'],
     roms: null,
     note: 'The Advance runs Game Boy Color games only.',
+    picture: 'nintendo-game-boy-color',
   },
   'emu198x-jupiter-ace': {
     name: 'Jupiter Ace',

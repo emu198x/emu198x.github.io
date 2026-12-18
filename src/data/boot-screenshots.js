@@ -131,7 +131,7 @@ const testCard = (pkg, file, frames, models, extra = {}) => models.map(([machine
     args: [
       ...(model ? ['--model', model] : []),
       ...(extra.args ?? []),
-      '--cart', `{source}/test-data/test-cards/${file}`,
+      extra.flag ?? '--cart', `{source}/test-data/test-cards/${file}`,
       '--frames', String(frames),
       '--screenshot', '{output}',
     ],
@@ -147,6 +147,11 @@ const masterSystem = 'It shows 52 of the machine’s 64 colours at once, by chan
 const tms9918 = 'It shows all 15 colours the machine has.';
 const megaDrive = 'It takes its colours from three palettes in turn, and its name from the console’s region.';
 const snes = 'Each column of colour changes on every line of the screen.';
+const nes = 'Each 16-pixel square takes one of four palettes of three colours.';
+const gameBoy = 'The original screen has four greys.';
+const gameBoyColour = 'The same cartridge shows a colour chart here, changing palettes as each row is drawn.';
+// The card has no Nintendo logo, so it starts without the boot ROM that checks for one.
+const gameBoyCard = { flag: '--rom', args: ['--skip-boot-rom', '--no-battery-save'] };
 
 const testCards = [
   ...testCard('emu198x-sega-master-system', 'sega-master-system.sms', 120, [
@@ -176,6 +181,18 @@ const testCards = [
     ['nintendo-snes-ntsc', 'SNES', 'snes-ntsc', snes],
     ['nintendo-snes-pal', 'PAL SNES', 'snes-pal', snes],
   ]),
+  ...testCard('emu198x-nes', 'nintendo-nes.nes', 120, [
+    ['nintendo-nes-ntsc', 'NES', 'nintendo-nes-ntsc', nes],
+    ['nintendo-nes-pal', 'PAL NES', 'nintendo-nes-pal', nes],
+  ], { flag: '--rom', args: ['--no-battery-save'] }),
+  ...testCard('emu198x-game-boy', 'nintendo-game-boy.gb', 120, [
+    ['nintendo-game-boy', 'Game Boy', 'dmg', gameBoy],
+    ['nintendo-game-boy-pocket', 'Game Boy Pocket', 'mgb', gameBoy],
+    ['nintendo-super-game-boy', 'Super Game Boy', 'sgb', gameBoy],
+    ['nintendo-super-game-boy-2', 'Super Game Boy 2', 'sgb2', gameBoy],
+    ['nintendo-game-boy-color', 'Game Boy Color', 'cgb', gameBoyColour],
+    ['nintendo-game-boy-advance', 'Game Boy Advance', 'agb', gameBoyColour],
+  ], gameBoyCard),
   ...testCard('emu198x-sord-m5', 'sord-m5.bin', 400, [
     ['sord-m5-ntsc', 'Sord M5', 'sord-m5-ntsc', tms9918],
     ['sord-m5-pal', 'PAL Sord M5', 'sord-m5-pal', tms9918],
@@ -425,45 +442,6 @@ export const bootScreenshots = [
       mediaEnv: 'EMU198X_C128_ROM_DIR', mediaLabel: 'C128 KERNAL, BASIC and character ROM directory',
       args: ['--headless', '--model', 'c128-ntsc', '--rom-dir', '{media}', '--frames', '200', '--screenshot', '{output}'],
       requiredFiles: [],
-    },
-  },
-  {
-    id: 'nes',
-    machineId: 'nintendo-nes-ntsc',
-    name: 'Nintendo NES (NTSC)',
-    kind: 'boot',
-    title: 'Nintendo NES NTSC cartridge boot',
-    group: 'Primary',
-    image: '/media/boot/nes.png',
-    caption: 'Synthetic plate cartridge: the Emu198x wordmark, set in this machine\'s own tiles and drawn through its real video path.',
-    rightsNote: 'Captured from a synthetic cartridge built from source in this project. No third-party software is involved.',
-    capture: {
-      package: 'emu198x-nes',
-      args: [
-        '--model', 'nintendo-nes-ntsc',
-        '--rom', '{source}/test-data/synthetic-cartridges/nintendo-nes-logo.nes',
-        '--frames', '300',
-        '--screenshot', '{output}',
-      ],
-      requiredFiles: ['{source}/test-data/synthetic-cartridges/nintendo-nes-logo.nes'],
-    },
-  },
-  {
-    id: 'game-boy',
-    machineId: 'nintendo-game-boy',
-    name: 'Nintendo Game Boy',
-    group: 'Primary',
-    image: '/media/boot/game-boy.png',
-    caption: 'Synthetic plate cartridge: the Emu198x wordmark, set in this machine\'s own tiles and drawn through its real video path.',
-    rightsNote: 'Captured from a synthetic cartridge built from source in this project. No third-party software is involved.',
-    capture: {
-      package: 'emu198x-game-boy',
-      args: [
-        '--rom', '{source}/test-data/synthetic-cartridges/nintendo-game-boy-logo.gb',
-        '--frames', '300',
-        '--screenshot', '{output}',
-      ],
-      requiredFiles: ['{source}/test-data/synthetic-cartridges/nintendo-game-boy-logo.gb'],
     },
   },
   {
