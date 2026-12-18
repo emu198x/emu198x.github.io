@@ -1,131 +1,181 @@
 ---
 import BaseLayout from '@layouts/BaseLayout.astro';
+import catalog from '../../public/emulators/catalog.json';
+import { browserPlayerFor } from '@lib/browser-player.js';
+import { OTHER_MAKERS, groupByMaker } from '@lib/emulator-list.js';
+import { loadEmulators } from '@lib/emulators.js';
+import { bootCapture, softwareCapture } from '@lib/fleet.js';
+import { machineName } from '@lib/machine-names.js';
 import { loadSiteData } from '@lib/site-data.js';
-import { bootCapture, countByGroup, isCaptured } from '@lib/fleet.js';
 
-// Measured from the registry, never typed here. These numbers were literals —
-// 6 / 22 / 28 — and this branch made them wrong: the fleet is 6 primary and 24
-// extended, so / would have said 28 runtimes while /systems/ said 30 machines
-// in the same build. 28 is the stale figure fleet.js names as the bug this
-// rebuild exists to remove, so it must not be re-typed with today's values; it
-// has to come from the same data /systems/ counts.
-//
-// Primary and Extended are counted strictly, from each machine's own boot
-// capture. Neither is derived as the other's remainder: a machine whose
-// surface is not stated would then be silently filed under one of them, which
-// is the kind of unmeasured claim this page stopped making.
+// Every count is measured from the registry, never typed here, so this page
+// and /systems/ cannot disagree.
 const { fleet } = loadSiteData();
-const groups = countByGroup(fleet);
-const primaryCount = groups.get('Primary') ?? 0;
-const extendedCount = groups.get('Extended') ?? 0;
-// Every machine in the registry ships as a scriptable, MCP-driven runtime,
-// primary and extended alike — so this is the registry's own size.
-const runtimeCount = fleet.length;
-// isCaptured is the fleet's one definition of a published capture: a boot
-// capture with an image on disk. /systems/ and /accuracy/ ask the same
-// question through the same helper, so the three pages cannot disagree about
-// how much of the fleet has actually been photographed.
-const capturedCount = fleet.filter(isCaptured).length;
+const machineCount = fleet.length;
+const playableCount = fleet.filter(({ machineId }) => browserPlayerFor(machineId, catalog)).length;
 
-// The demonstration below shows one frame and claims a script reproduces it,
-// so the image, its caption and its rights note come from the same record
-// /systems/ renders rather than being re-typed beside it.
-//
-// If that capture ever loses its image the build stops here. The alternative
-// is a homepage whose one piece of evidence is a broken image, on a site whose
-// entire argument is that its claims are checkable — so this fails loudly and
-// the section gets rewritten around a run that happened.
+const { emulators: all } = await loadEmulators();
+const emulators = all.filter(({ builds }) => builds.length > 0);
+const makers = groupByMaker(emulators);
+const makerCount = new Set(emulators.map(({ maker }) => maker).filter((maker) => maker !== OTHER_MAKERS)).size;
+
+// The screens at the top are games and demos captured from real loads, as
+// each machine's page publishes them. If one loses its image the build stops:
+// the page must not open on a broken picture.
+const screens = [
+  'sinclair-zx-spectrum',
+  'commodore-c64-pal-breadbin',
+  'commodore-amiga-a500-rev5-pal',
+  'dragon',
+  'acorn-electron',
+  'sinclair-zx81',
+].map((id) => {
+  const entry = fleet.find((machine) => machine.machineId === id);
+  const capture = entry && softwareCapture(entry);
+  if (!capture?.hasImage) {
+    throw new Error(`index: the opening screens need ${id}'s software capture, and it has no image.`);
+  }
+  return { id, machine: machineName(entry), capture, credit: capture.rightsNote.split('. ')[0] };
+});
+
+// The scripting example shows one frame and says this script drew it, so the
+// frame comes from the same record /systems/ renders. The script was run
+// against the release binary and wrote this file byte for byte.
 const demoMachine = fleet.find((entry) => entry.machineId === 'nintendo-game-boy');
 const demo = demoMachine ? bootCapture(demoMachine) : null;
 if (!demo?.hasImage) {
-  throw new Error(
-    'index: the homepage demonstration publishes the Game Boy boot capture, and that capture has no image. ' +
-      'Rewrite the section around a run that happened rather than shipping a frame the fleet no longer holds.',
-  );
+  throw new Error('index: the scripting example publishes the Game Boy boot capture, and that capture has no image.');
 }
 ---
 
-<BaseLayout title="Emu198x" description="A public evidence site for the Emu198x multi-system emulator suite.">
-  <main data-pagefind-body>
+<BaseLayout title="Emu198x" description="Free, accurate emulators for vintage computers and consoles, for your desktop and in your browser.">
+  <main>
     <section class="hero">
-      <div class="container hero-grid">
-        <div class="hero-copy">
-          <p class="eyebrow">Multi-system emulator suite</p>
-          <h1>Emu198x</h1>
+      <div class="container hero-head">
+        <h1>Emu198x</h1>
+        <div>
           <p class="lede">
-            Drive any of {runtimeCount} vintage computers and consoles from a
-            JSON script or an MCP client, and get the same frames back every
-            time.
+            Free emulators for {machineCount} vintage computers and consoles.
+            Download one for your desktop, or play {playableCount} of them here
+            in your browser.
           </p>
           <div class="actions">
-            <a class="button primary" href="/downloads/">Download</a>{' '}
-            <a class="button secondary" href="/docs/getting-started/">Get started</a>{' '}
-            <a class="button secondary" href="/docs/scripting/">Scripting</a>{' '}
-            <a class="button secondary" href="/docs/mcp/">MCP</a>
-          </div>
-        </div>
-        <div class="evidence-panel" aria-label="Current Emu198x support summary">
-          <div class="panel-header">
-            <span class="pill">Current fleet</span>
-            <span>Counted from the registry</span>
-          </div>
-          <div class="stat-grid">
-            <div class="stat"><strong>{primaryCount}</strong><span>primary systems</span></div>
-            <div class="stat"><strong>{extendedCount}</strong><span>extended systems</span></div>
-            <div class="stat"><strong>{runtimeCount}</strong><span>scriptable, MCP-driven runtimes</span></div>
-            <div class="stat"><strong>{capturedCount}</strong><span>published boot captures</span></div>
+            <a class="button primary" href="#machines">Find your machine</a>{' '}
+            <a class="button secondary" href="/downloads/">Download</a>
           </div>
         </div>
       </div>
+
+      <div class="container screens">
+          <ul>
+            {screens.map(({ id, machine, capture }) => (
+              <li>
+                <a href={`/systems/${id}/`}>
+                  <img
+                      src={capture.image}
+                      alt={`${capture.name} on the ${machine}`}
+                      width={capture.shape.width}
+                      height={capture.shape.height}
+                      style={`aspect-ratio: ${capture.shape.ratio.toFixed(4)}`}
+                      decoding="async"
+                    />
+                  <span class="label"><strong>{capture.name}</strong> {machine}</span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p class="credits">
+            {screens.map(({ credit }) => credit).join('. ')}. Captured by us from
+            our own copies; Emu198x distributes none of them.
+          </p>
+      </div>
+    </section>
+
+    <section class="container machines" id="machines" aria-labelledby="machines-heading">
+      <h2 id="machines-heading">Find your machine</h2>
+      <p>
+        {emulators.length} emulators, for machines from {makerCount} makers.
+        Each is its own download.
+      </p>
+      <ul class="makers">
+        {makers.map(({ maker, id, emulators: list }) => (
+          <li><a href={`/downloads/#maker-${id}`}>{maker} <span class="count">{list.length}</span></a></li>
+        ))}
+      </ul>
+      <p class="more">
+        <a href="/downloads/">Search every emulator</a>{' '}
+        <a href="/systems/">See every model</a>
+      </p>
+    </section>
+
+    <section class="container section-grid" aria-label="Playing, accuracy and downloads">
+      <article>
+        <h2>Play it here first.</h2>
+        <p>
+          {playableCount} machines have a player on their page. Some start
+          straight away; others need the machine’s own ROM, which you supply.
+          Nothing you load leaves your computer.
+        </p>
+        <p class="more"><a href="/systems/sinclair-zx-spectrum/">Try the ZX Spectrum</a></p>
+      </article>
+      <article>
+        <h2>A frame is graded by what it was checked against.</h2>
+        <p>
+          Hardware capture, hardware-validated test image, reference emulator,
+          or a self-minted golden that catches drift and settles nothing. Which
+          one backs a machine is written down per machine.
+        </p>
+        <p class="more"><a href="/accuracy/">Accuracy progress</a></p>
+      </article>
+      <article>
+        <h2>One emulator per machine, for every desktop.</h2>
+        <p>
+          Each release builds every emulator for macOS on Apple silicon and
+          Intel, Windows, and Linux. Unpack it and run it.
+        </p>
+        <p class="more"><a href="/downloads/">Downloads</a></p>
+      </article>
     </section>
 
     <section class="demo" aria-labelledby="demo-heading">
       <div class="container demo-grid">
         <div class="demo-copy">
-          <p class="eyebrow">One run, start to finish</p>
-          <h2 id="demo-heading">This script drew that frame.</h2>
+          <h2 id="demo-heading">Script any machine.</h2>
           <p>
-            Three steps: run 300 Game Boy frames, read the program counter, save
-            a PNG. No window opens and nobody watches it happen. The cartridge
-            is built from source in this project, so the run needs no firmware
-            and no software you have to go and find.
+            Every emulator also runs with no window, driven by a JSON script or
+            an MCP client, and gives the same frames every time. This script
+            runs 120 Game Boy frames, reads the program counter and saves a
+            PNG:
           </p>
 
           <pre tabindex="0"><code>[
-  &lbrace;"action":"run_frames","frames":300&rbrace;,
+  &lbrace;"action":"run_frames","frames":120&rbrace;,
   &lbrace;"action":"query","path":"cpu.pc"&rbrace;,
   &lbrace;"action":"save_screenshot","path":"game-boy.png"&rbrace;
 ]</code></pre>
 
-          <p>Hand it to the Game Boy binary, with the cartridge from the checkout:</p>
+          <p>Hand it to the Game Boy emulator, with our test card from the source checkout:</p>
 
-          <pre tabindex="0"><code>./emu198x-game-boy \
-  --rom test-data/synthetic-cartridges/nintendo-game-boy-logo.gb \
+          <pre tabindex="0"><code>./emu198x-game-boy --skip-boot-rom --no-battery-save \
+  --rom test-data/test-cards/nintendo-game-boy.gb \
   --script boot.json</code></pre>
 
-          <p>
-            One JSON report comes back on standard output. Every step that has
-            something to report answers with what the machine did, rather than a
-            promise that it did something. Its two observations, wrapped to fit
-            this column:
-          </p>
+          <p>One JSON report comes back. Its two observations:</p>
 
-          <pre tabindex="0"><code>&lbrace;"kind":"run_frames","frames":300,
- "reached":5285633,"stop_reason":"ReachedTarget"&rbrace;
+          <pre tabindex="0"><code>&lbrace;"kind":"run_frames","frames":120,
+ "reached":2105581,"stop_reason":"ReachedTarget"&rbrace;
 &lbrace;"kind":"query",
- "result":&lbrace;"path":"cpu.pc","value":408&rbrace;&rbrace;</code></pre>
+ "result":&lbrace;"path":"cpu.pc","value":382&rbrace;&rbrace;</code></pre>
 
           <p>
-            That frame is the PNG the run wrote, and it is the file this site
-            publishes for the Game Boy. Run the script again and the report
-            comes back identical, down to the tick the machine stopped on, and
-            the image matches byte for byte.
+            The frame beside this is the PNG that run wrote, and the one this
+            site publishes for the Game Boy. Run it again and the report and
+            the image come back the same, byte for byte.
           </p>
 
           <p>
-            <a href="/docs/scripting/">Scripting</a> covers the step vocabulary
-            and where an open-loop file stops being enough.{' '}
-            <a href="/docs/mcp/">MCP</a> covers the same session when the next
+            <a href="/docs/scripting/">Scripting</a> covers the steps you can
+            use. <a href="/docs/mcp/">MCP</a> covers a session where the next
             step depends on the last answer, and{' '}
             <a href="/docs/capture/">capture</a> covers what a machine can hand
             back besides a screenshot.
@@ -143,81 +193,35 @@ if (!demo?.hasImage) {
         </figure>
       </div>
     </section>
-
-    <section class="container section-grid" aria-label="Where to go next">
-      <article>
-        <p class="eyebrow">What it runs</p>
-        <h2>{runtimeCount} machines, {capturedCount} of them captured.</h2>
-        <p>
-          Each machine has a page carrying its boot frame, the crates it ships
-          from, and the work still open against it. A machine with no capture
-          yet says so on the same page.
-        </p>
-        <p class="more"><a href="/systems/">System matrix</a></p>
-      </article>
-      <article>
-        <p class="eyebrow">How accurate it is</p>
-        <h2>A frame is graded by what it was checked against.</h2>
-        <p>
-          Hardware capture, hardware-validated test image, reference emulator,
-          or a self-minted golden that catches drift and settles nothing. Which
-          one backs a machine is written down per machine.
-        </p>
-        <p class="more"><a href="/accuracy/">Accuracy progress</a></p>
-      </article>
-      <article>
-        <p class="eyebrow">How to get it</p>
-        <h2>One binary per machine, prebuilt for every desktop.</h2>
-        <p>
-          Every one of the {runtimeCount} machines ships an archive in each
-          release — macOS on Apple silicon and Intel, Windows, and Linux.
-          Extended machines are not the exception: they are built and published
-          with the rest. A source checkout gives the same binaries, and every
-          binary takes the same scripts either way.
-        </p>
-        <p class="more"><a href="/downloads/">Downloads</a></p>
-      </article>
-    </section>
   </main>
 </BaseLayout>
 
 <style>
   .hero {
     border-bottom: 1px solid var(--line);
-    background:
-      linear-gradient(135deg, color-mix(in oklab, var(--h-accent) 12%, transparent), transparent 42%),
-      var(--paper);
+    background: var(--paper);
   }
 
-  .hero-grid {
+  .hero-head {
     display: grid;
-    /* Short of a full screen on purpose. The worked example below is the
-       page's argument, and a hero that filled the viewport hid every trace of
-       it until the reader guessed there was more. */
-    min-height: calc(84svh - 64px);
-    grid-template-columns: minmax(0, 1.05fr) minmax(320px, 0.95fr);
-    gap: 4rem;
-    align-items: center;
-    padding-block: 4rem;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 1.5rem 4rem;
+    align-items: end;
+    padding-block: 4rem 2.5rem;
   }
 
   h1 {
     margin: 0;
     color: var(--ink);
-    /* 12vw already overran this column in the old system-font fallback (621px
-       into 586px); Archivo is wider again and brought the last glyph up against
-       the evidence panel. Measured at 1024/1280/1440: this clears the panel at
-       every width, and at the 8rem ceiling the headline sits inside its column
-       instead of bleeding into the grid gap. */
-    font-size: clamp(4rem, 10.5vw, 8rem);
-    line-height: 0.86;
+    font-size: clamp(3.5rem, 7vw, 6rem);
+    line-height: 0.9;
   }
 
   .lede {
-    max-width: 680px;
-    margin: 1.4rem 0 0;
-    font-size: clamp(1.2rem, 2.1vw, 1.55rem);
-    line-height: 1.48;
+    max-width: 40ch;
+    margin: 0;
+    font-size: clamp(1.2rem, 2vw, 1.5rem);
+    line-height: 1.45;
   }
 
   .actions {
@@ -249,28 +253,109 @@ if (!demo?.hasImage) {
     box-shadow: inset 0 0 0 1px var(--line-strong);
   }
 
-  .evidence-panel {
-    border-radius: var(--radius);
-    padding: 1rem;
-    background: color-mix(in oklab, var(--h-page) 72%, transparent);
-    box-shadow: inset 0 0 0 1px var(--line), var(--shadow-md);
+  /* A contact sheet: each screen whole, in its machine's display shape, on the
+     black a screen is seen against, and named underneath like a plate in a
+     manual. */
+  .screens {
+    padding-bottom: 3rem;
   }
 
-  /* Four figures in a panel this wide: the shared auto-fit grid puts three on
-     the first row and leaves the fourth alone, which reads as a stray rather
-     than as one of a set. */
-  .evidence-panel .stat-grid {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
+  .screens ul {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 1.75rem 1.25rem;
+    align-items: start;
+    margin: 0;
+    padding: 0;
+    list-style: none;
   }
 
-  .panel-header {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 1rem;
-    margin-bottom: 0.9rem;
+  .screens a {
+    display: grid;
+    gap: 0.6rem;
+    color: var(--ink);
+    text-decoration: none;
+  }
+
+  .screens img {
+    display: block;
+    width: 100%;
+    height: auto;
+    border-radius: 3px;
+    background: #14161b;
+    box-shadow: 0 0 0 1px var(--line-strong);
+    image-rendering: pixelated;
+  }
+
+  .label {
+    color: var(--ink-muted);
+    font-size: 0.88rem;
+    line-height: 1.35;
+  }
+
+  .label strong {
+    display: block;
+    color: var(--ink);
+    font-weight: 700;
+  }
+
+  .credits {
+    margin: 1.25rem 0 0;
     color: var(--ink-soft);
-    font-size: 0.9rem;
+    font-size: 0.8rem;
+    line-height: 1.45;
+  }
+
+  .machines {
+    padding-block: 4rem 1rem;
+  }
+
+  .machines h2,
+  .section-grid h2,
+  .demo-copy h2 {
+    margin: 0 0 1rem;
+    color: var(--ink);
+    line-height: 1.06;
+  }
+
+  .machines h2 {
+    font-size: clamp(1.8rem, 3.6vw, 2.6rem);
+  }
+
+  .makers {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem;
+    margin: 1.5rem 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  .makers a {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+    gap: 0.5rem;
+    border-radius: 7px;
+    padding: 0 0.9rem;
+    background: var(--panel);
+    box-shadow: inset 0 0 0 1px var(--line);
+    color: var(--ink);
+    font-weight: 650;
+    text-decoration: none;
+  }
+
+  .makers .count {
+    color: var(--ink-soft);
+    font-variant-numeric: tabular-nums;
+    font-weight: 400;
+  }
+
+  .more {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0.5rem 1.5rem;
+    font-weight: 650;
   }
 
   .demo {
@@ -292,12 +377,6 @@ if (!demo?.hasImage) {
     min-width: 0;
   }
 
-  .demo-copy h2 {
-    margin: 0 0 1rem;
-    color: var(--ink);
-    font-size: clamp(1.8rem, 3.6vw, 2.6rem);
-    line-height: 1.06;
-  }
 
   /* The code column is the wider of the two and its type is a size down from
      the documentation's: the longest line here is a real cartridge path, and
@@ -366,18 +445,17 @@ if (!demo?.hasImage) {
     min-width: 0;
   }
 
+
+  .demo-copy h2 {
+    font-size: clamp(1.8rem, 3.6vw, 2.6rem);
+  }
+
   .section-grid h2 {
-    margin: 0;
     font-size: clamp(1.5rem, 3vw, 2.1rem);
-    line-height: 1.06;
   }
 
   .section-grid p:last-child {
     margin-bottom: 0;
-  }
-
-  .more {
-    font-weight: 650;
   }
 
   @media (hover: hover) and (pointer: fine) {
@@ -386,22 +464,33 @@ if (!demo?.hasImage) {
       color: var(--ink-on-accent);
     }
 
-    .secondary:hover {
+    .secondary:hover,
+    .makers a:hover {
       background: var(--paper-strong);
       color: var(--accent-strong);
+    }
+
+    .screens a:hover img {
+      outline: 2px solid var(--accent);
+      outline-offset: 2px;
+    }
+  }
+
+  @media (max-width: 560px) {
+    .screens ul {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
   }
 
   @media (max-width: 900px) {
-    .hero-grid,
+    .hero-head,
     .demo-grid,
     .section-grid {
       grid-template-columns: 1fr;
     }
 
-    .hero-grid {
-      min-height: auto;
-      gap: 2rem;
+    .hero-head {
+      align-items: start;
     }
 
     .demo-grid {

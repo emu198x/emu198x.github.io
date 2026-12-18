@@ -59,8 +59,11 @@ test('the homepage states no hand-typed fleet numbers', () => {
   assert.deepEqual(literals, []);
 });
 
-test('the homepage reads its summary from the shared site data', () => {
+// The homepage states how many machines there are and how many play in the
+// browser; both must be counted from the fleet the other pages read.
+test('the homepage reads its counts from the shared site data', () => {
   const source = readFileSync(join(ROOT, 'src/pages/index.astro'), 'utf8');
   assert.match(source, /loadSiteData\(\)/);
-  assert.match(source, /countByGroup/);
+  assert.match(source, /fleet\.length/);
+  assert.match(source, /fleet\.filter\(.*browserPlayerFor/);
 });
