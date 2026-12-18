@@ -51,8 +51,7 @@ test('regional Atari and ZX boards resolve only their own existing player profil
 });
 
 test('the 5200 capture selects the original four-port board explicitly', () => {
-  const capture = bootScreenshots.find(entry => entry.id === 'atari-5200');
-  assert.equal(capture.machineId, 'atari-5200-ca018087');
+  const capture = bootScreenshots.find(entry => entry.machineId === 'atari-5200-ca018087');
   assert.deepEqual(capture.capture.args.slice(0, 2), ['--board', 'ca018087']);
   assert.ok(!bootScreenshots.some(entry => entry.machineId === 'atari-5200'));
 });

@@ -129,9 +129,9 @@ const testCard = (pkg, file, frames, models, extra = {}) => models.map(([machine
   capture: {
     package: pkg,
     args: [
-      ...(model ? ['--model', model] : []),
+      ...(model ? [extra.modelFlag ?? '--model', model] : []),
       ...(extra.args ?? []),
-      extra.flag ?? '--cart', `{source}/test-data/test-cards/${file}`,
+      extra.cartFlag ?? '--cart', `{source}/test-data/test-cards/${file}`,
       '--frames', String(frames),
       '--screenshot', '{output}',
     ],
@@ -148,10 +148,12 @@ const tms9918 = 'It shows all 15 colours the machine has.';
 const megaDrive = 'It takes its colours from three palettes in turn, and its name from the console’s region.';
 const snes = 'Each column of colour changes on every line of the screen.';
 const nes = 'Each 16-pixel square takes one of four palettes of three colours.';
+const atari5200 = 'Players draw the middle of the colour chart, and its colours change as the screen is drawn.';
+const atari7800 = 'It takes its colours from eight palettes, half of them rewritten as the screen is drawn.';
 const gameBoy = 'The original screen has four greys.';
 const gameBoyColour = 'The same cartridge shows a colour chart here, changing palettes as each row is drawn.';
 // The card has no Nintendo logo, so it starts without the boot ROM that checks for one.
-const gameBoyCard = { flag: '--rom', args: ['--skip-boot-rom', '--no-battery-save'] };
+const gameBoyCard = { cartFlag: '--rom', args: ['--skip-boot-rom', '--no-battery-save'] };
 
 const testCards = [
   ...testCard('emu198x-sega-master-system', 'sega-master-system.sms', 120, [
@@ -181,10 +183,24 @@ const testCards = [
     ['nintendo-snes-ntsc', 'SNES', 'snes-ntsc', snes],
     ['nintendo-snes-pal', 'PAL SNES', 'snes-pal', snes],
   ]),
+  ...testCard('emu198x-atari-5200', 'atari-5200.bin', 320, [
+    ['atari-5200-ca018087', 'Atari 5200 CA018087', 'ca018087', atari5200],
+    ['atari-5200-ca020108', 'Atari 5200 CA020108', 'ca020108', atari5200],
+    ['atari-5200-ca021374', 'Atari 5200 CA021374', 'ca021374', atari5200],
+  ], {
+    modelFlag: '--board',
+    args: ['--bios', `${romRoot}/atari-5200/5200.rom`],
+    record: systemRom('Atari 5200'),
+    requiredFiles: [`${romRoot}/atari-5200/5200.rom`],
+  }),
+  ...testCard('emu198x-atari-7800', 'atari-7800.bin', 120, [
+    ['atari-7800', 'Atari 7800', 'atari-7800-ntsc', atari7800],
+    ['atari-7800-pal', 'PAL Atari 7800', 'atari-7800-pal', atari7800],
+  ]),
   ...testCard('emu198x-nes', 'nintendo-nes.nes', 120, [
     ['nintendo-nes-ntsc', 'NES', 'nintendo-nes-ntsc', nes],
     ['nintendo-nes-pal', 'PAL NES', 'nintendo-nes-pal', nes],
-  ], { flag: '--rom', args: ['--no-battery-save'] }),
+  ], { cartFlag: '--rom', args: ['--no-battery-save'] }),
   ...testCard('emu198x-game-boy', 'nintendo-game-boy.gb', 120, [
     ['nintendo-game-boy', 'Game Boy', 'dmg', gameBoy],
     ['nintendo-game-boy-pocket', 'Game Boy Pocket', 'mgb', gameBoy],
@@ -629,44 +645,6 @@ export const bootScreenshots = [
         '--screenshot', '{output}',
       ],
       requiredFiles: ['{source}/test-data/synthetic-cartridges/atari-2600-logo.bin'],
-    },
-  },
-  {
-    id: 'atari-5200',
-    machineId: 'atari-5200-ca018087',
-    name: 'Atari 5200 CA018087 (four-port NTSC)',
-    group: 'Extended',
-    image: '/media/boot/atari-5200.png',
-    caption: 'Synthetic plate cartridge: the Emu198x wordmark, set in this machine\'s own tiles and drawn through its real video path.',
-    rightsNote: 'Captured from a synthetic cartridge built from source in this project, using a locally supplied Atari 5200 BIOS. The BIOS is not distributed.',
-    capture: {
-      package: 'emu198x-atari-5200',
-      args: [
-        '--board', 'ca018087',
-        '--bios', `${romRoot}/atari-5200/5200.rom`,
-        '--cart', '{source}/test-data/synthetic-cartridges/atari-5200-logo.bin',
-        '--frames', '320',
-        '--screenshot', '{output}',
-      ],
-      requiredFiles: ['{source}/test-data/synthetic-cartridges/atari-5200-logo.bin', `${romRoot}/atari-5200/5200.rom`],
-    },
-  },
-  {
-    id: 'atari-7800',
-    machineId: 'atari-7800',
-    name: 'Atari 7800',
-    group: 'Extended',
-    image: '/media/boot/atari-7800.png',
-    caption: 'Synthetic plate cartridge: the Emu198x wordmark, set in this machine\'s own tiles and drawn through its real video path.',
-    rightsNote: 'Captured from a synthetic cartridge built from source in this project. No third-party software is involved.',
-    capture: {
-      package: 'emu198x-atari-7800',
-      args: ['--model', 'atari-7800-ntsc',
-        '--cart', '{source}/test-data/synthetic-cartridges/atari-7800-logo.bin',
-        '--frames', '300',
-        '--screenshot', '{output}',
-      ],
-      requiredFiles: ['{source}/test-data/synthetic-cartridges/atari-7800-logo.bin'],
     },
   },
   {
