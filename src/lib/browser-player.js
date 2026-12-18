@@ -118,3 +118,15 @@ export function browserPlayerFor(machineId, catalog) {
   const entry = catalog.find(item => item.id === machineId || item.aliases.includes(machineId));
   return entry ? {entry, variant: entry.variantAliases?.[machineId]} : null;
 }
+
+/**
+ * Whether a player opens with every ROM its model needs built in, so the
+ * visitor supplies nothing. `player` is what browserPlayerFor returns.
+ */
+export function playerHasItsRoms(player) {
+  if (!player) return false;
+  const id = player.variant ?? player.entry.defaultVariant;
+  const firmware = player.entry.variants?.find((variant) => variant.id === id)?.firmware ?? [];
+  const required = firmware.filter(({ optional }) => !optional);
+  return required.length > 0 && required.every(({ bundled }) => bundled);
+}
