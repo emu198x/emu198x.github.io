@@ -148,6 +148,7 @@ const tms9918 = 'It shows all 15 colours the machine has.';
 const megaDrive = 'It takes its colours from three palettes in turn, and its name from the console’s region.';
 const snes = 'Each column of colour changes on every line of the screen.';
 const nes = 'Each 16-pixel square takes one of four palettes of three colours.';
+const atari2600 = 'It has no picture memory, so every line is drawn as the screen is drawn: the colour bars and greys by changing colour along the line.';
 const atari5200 = 'Players draw the middle of the colour chart, and its colours change as the screen is drawn.';
 const atari7800 = 'It takes its colours from eight palettes, half of them rewritten as the screen is drawn.';
 const gameBoy = 'The original screen has four greys.';
@@ -182,6 +183,10 @@ const testCards = [
   ...testCard('emu198x-snes', 'nintendo-snes.sfc', 120, [
     ['nintendo-snes-ntsc', 'SNES', 'snes-ntsc', snes],
     ['nintendo-snes-pal', 'PAL SNES', 'snes-pal', snes],
+  ]),
+  ...testCard('emu198x-atari-2600', 'atari-2600.bin', 120, [
+    ['atari-2600', 'Atari 2600', 'atari-2600-ntsc', atari2600],
+    ['atari-2600-pal', 'PAL Atari 2600', 'atari-2600-pal', atari2600],
   ]),
   ...testCard('emu198x-atari-5200', 'atari-5200.bin', 320, [
     ['atari-5200-ca018087', 'Atari 5200 CA018087', 'ca018087', atari5200],
@@ -627,24 +632,6 @@ export const bootScreenshots = [
       package: 'emu198x-colecovision',
       args: ['--model', 'coleco-colecovision-ntsc', '--bios', `${romRoot}/coleco-colecovision/colecovision.rom`, '--frames', '300', '--screenshot', '{output}'],
       requiredFiles: [`${romRoot}/coleco-colecovision/colecovision.rom`],
-    },
-  },
-  {
-    id: 'atari-2600',
-    machineId: 'atari-2600',
-    name: 'Atari 2600',
-    group: 'Extended',
-    image: '/media/boot/atari-2600.png',
-    caption: 'Synthetic plate cartridge: the Emu198x wordmark, set in this machine\'s own tiles and drawn through its real video path.',
-    rightsNote: 'Captured from a synthetic cartridge built from source in this project. No third-party software is involved.',
-    capture: {
-      package: 'emu198x-atari-2600',
-      args: ['--model', 'atari-2600-ntsc',
-        '--cart', '{source}/test-data/synthetic-cartridges/atari-2600-logo.bin',
-        '--frames', '300',
-        '--screenshot', '{output}',
-      ],
-      requiredFiles: ['{source}/test-data/synthetic-cartridges/atari-2600-logo.bin'],
     },
   },
   {

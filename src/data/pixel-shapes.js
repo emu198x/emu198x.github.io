@@ -62,6 +62,7 @@ export const pixelShapes = [
   [1.1104, ['sega-mega-drive-europe']],
   [1.0227, ['snk-neo-geo']],
   [12 / 7, ['atari-2600']],
+  [2.08, ['atari-2600-pal']],
   [NTSC_FINE, ['atari-5200-ca018087', 'atari-5200-ca020108', 'atari-5200-ca021374', 'atari-7800']],
   [1.041, ['atari-7800-pal']],
 
