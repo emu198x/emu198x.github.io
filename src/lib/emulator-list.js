@@ -48,6 +48,8 @@ export function listEmulators({ matrix, descriptions, playerFor = () => null }) 
       maker: described?.maker ?? OTHER_MAKERS,
       models: described?.models ?? [],
       needs: described ? needs(described) : null,
+      roms: described?.roms ?? null,
+      note: described?.note ?? null,
       playPath: playable ? `/systems/${playable}/` : null,
       machines,
       pictured: pick(machines, described?.picture ?? described?.play, isCaptured),

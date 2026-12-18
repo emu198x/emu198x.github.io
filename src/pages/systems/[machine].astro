@@ -15,6 +15,8 @@ import { byModel, machineName, modelName } from '@lib/machine-names.js';
 import { loadSiteData } from '@lib/site-data.js';
 import { bootCapture, softwareCapture, isCaptured } from '@lib/fleet.js';
 import { spotFor } from '../../data/machine-colours.js';
+import catalog from '../../../public/emulators/catalog.json';
+import { browserPlayerFor, playerHasItsRoms } from '@lib/browser-player.js';
 
 export async function getStaticPaths() {
   const { fleet, evidence } = loadSiteData();
@@ -28,6 +30,12 @@ export async function getStaticPaths() {
 
 const { entry, evidence, emulator } = Astro.props;
 const name = machineName(entry);
+// The emulator's ROM line is about the download. When this page's player has
+// its ROMs built in, say so, or the line seems to be about the player.
+const romsBuiltIn = Boolean(emulator?.roms) && playerHasItsRoms(browserPlayerFor(entry.machineId, catalog));
+const needs = romsBuiltIn
+  ? [`For the download, you supply ${emulator.roms}. The player below includes its own.`, emulator.note].filter(Boolean).join(' ')
+  : emulator?.needs;
 const others = emulator.machines.filter(({ machineId }) => machineId !== entry.machineId).sort(byModel);
 const released = emulator.builds.length > 0;
 // The boot capture, asked for by kind through the fleet module — the one
@@ -62,7 +70,7 @@ const software = softwareCapture(entry);
       <div class="get-about">
         <p>
           Runs in the {emulator.name} emulator, <code>{entry.crate}</code>.
-          {emulator.needs && ` ${emulator.needs}`}
+          {needs && ` ${needs}`}
         </p>
         {released && (
           <p><a href={`/downloads/#${entry.crate}`}>All its downloads</a></p>
