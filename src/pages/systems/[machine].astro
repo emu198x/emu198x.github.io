@@ -14,6 +14,7 @@ import { loadEmulators } from '@lib/emulators.js';
 import { byModel, machineName, modelName } from '@lib/machine-names.js';
 import { loadSiteData } from '@lib/site-data.js';
 import { bootCapture, softwareCapture, isCaptured } from '@lib/fleet.js';
+import { spotFor } from '../../data/machine-colours.js';
 
 export async function getStaticPaths() {
   const { fleet, evidence } = loadSiteData();
@@ -51,6 +52,7 @@ const software = softwareCapture(entry);
 <BaseLayout
   title={name}
   description={`${name} in Emu198x: what it needs, how to get it, and how far it runs.`}
+  spot={spotFor(entry.machineId)}
 >
   <main class="container machine" data-pagefind-body>
     <Breadcrumbs items={[{ label: 'Systems', href: `/systems/#${entry.crate}` }, { label: name }]} />
