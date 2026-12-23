@@ -9,6 +9,7 @@ import { SYSTEMS, checksumsUrl, releaseUrl } from '@lib/releases.js';
 const { emulators: all, main } = await loadEmulators();
 const emulators = all.filter(({ builds }) => builds.length > 0);
 const groups = groupByMaker(emulators);
+const apps = emulators.filter(({ macApp }) => macApp);
 
 const platformName = ({ osLabel, archLabel, os }) => (os === 'windows' ? osLabel : `${osLabel}, ${archLabel}`);
 const day = (date) =>
@@ -77,6 +78,12 @@ const exampleDir = exampleArchive.replace(/\.(?:tar\.(?:gz|xz|zst)|zip)$/, '');
                 <summary><span data-others-label>Choose a download</span><span class="sr-only"> for {emulator.name}</span></summary>
                 <div class="panel">
                   <ul class="builds">
+                    {emulator.macApp && (
+                      <li>
+                        <a href={emulator.macApp.url}>Mac app</a>{' '}
+                        <span>macOS 14 and later, Apple silicon, dmg</span>
+                      </li>
+                    )}
                     {emulator.builds.map((build) => (
                       <li>
                         <a href={build.url}>{platformName(build.target)}</a>{' '}
@@ -177,6 +184,14 @@ cargo run --release -p emu198x-nes -- \
         <a href="/systems/">The system matrix</a> records what each one asks
         for.
       </p>
+      {apps.length > 0 && (
+        <p>
+          The {apps.map(({ name }) => name).join(' and ')} Mac app is the
+          exception. It includes Sinclair and Amstrad’s original Spectrum ROMs.
+          Amstrad have kindly given their permission for the redistribution of
+          their copyrighted material but retain that copyright.
+        </p>
+      )}
     </section>
 
     <section>

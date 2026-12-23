@@ -24,7 +24,17 @@ const groups = SYSTEMS.map(([os, osLabel]) => ({
       </Button>
     ) : (
       <>
-        <p aria-hidden="true">Download for {system}</p>
+        {os === 'macos' && emulator.macApp ? (
+          <div class="app">
+            <Button href={emulator.macApp.url} size="small" arrow="none" class="main">
+              Download <span class="sr-only">{emulator.name} </span>Mac app
+            </Button>
+            <p>Sinclair and Amstrad ROMs included. Needs macOS 14 and Apple silicon.</p>
+            <p aria-hidden="true">With developer tools</p>
+          </div>
+        ) : (
+          <p aria-hidden="true">Download for {system}</p>
+        )}
         <div class="pair">
           {builds.map((build) => (
             <>
@@ -56,6 +66,14 @@ const groups = SYSTEMS.map(([os, osLabel]) => ({
     display: grid;
     grid-template-columns: 1fr 1fr;
     gap: 0.5rem;
+  }
+
+  .app p {
+    margin-top: 0.35rem;
+  }
+
+  .app p:last-child {
+    margin-top: 1rem;
   }
 
   div > :global(.main) {
