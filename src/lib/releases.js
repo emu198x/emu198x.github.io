@@ -190,6 +190,25 @@ export async function readReleases(machines, fetchImpl = fetch) {
 }
 
 /**
+ * The native Mac app, by the emulator it is an app for.
+ *
+ * A later job builds it and attaches it to the published release, so the
+ * manifest never lists it and the release is asked for the file instead.
+ */
+export const MAC_APPS = { 'emu198x-spectrum': 'Emu198x-Spectrum.dmg' };
+
+/** An emulator's Mac app in a release, or null while the release has none. */
+export async function readMacApp(crate, release, fetchImpl = fetch) {
+  const file = MAC_APPS[crate];
+  if (!file) return null;
+  const url = assetUrl(release, file);
+  const response = await fetchImpl(url, { method: 'HEAD' });
+  if (response.ok) return { file, url };
+  if (response.status === 404) return null;
+  throw new Error(`releases: ${url} returned ${response.status}`);
+}
+
+/**
  * The one checksum file that covers the whole release.
  *
  * Each archive also ships its own `.sha256`, but linking all hundred and

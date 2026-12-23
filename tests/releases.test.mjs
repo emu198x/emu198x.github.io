@@ -11,6 +11,7 @@ import {
   buildMatrix,
   checksumsUrl,
   readLatestRelease,
+  readMacApp,
   readReleases,
   releaseUrl,
 } from '../src/lib/releases.js';
@@ -427,4 +428,19 @@ test('a family release that is missing, or is for something else, fails the buil
     });
     await assert.rejects(readReleases([CPC464], fetchImpl), /not a usable stable release manifest/);
   }
+});
+
+test('the Mac app is offered only by a release that has it', async () => {
+  const { main } = suite(new Set());
+  const url = 'https://github.com/emu198x/emu198x/releases/download/v0.5.0/Emu198x-Spectrum.dmg';
+  const answer = (status) => async (asked, { method }) => {
+    assert.equal(asked, url);
+    assert.equal(method, 'HEAD');
+    return { ok: status === 200, status };
+  };
+  assert.deepEqual(await readMacApp('emu198x-spectrum', main, answer(200)), { file: 'Emu198x-Spectrum.dmg', url });
+  assert.equal(await readMacApp('emu198x-spectrum', main, answer(404)), null);
+  // A fault at GitHub fails the build, so a deploy never drops the app.
+  await assert.rejects(readMacApp('emu198x-spectrum', main, answer(503)), /returned 503/);
+  assert.equal(await readMacApp('emu198x-c64', main, () => assert.fail('asked for nothing')), null);
 });
