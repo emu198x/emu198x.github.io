@@ -4,7 +4,7 @@ import EmulatorFinder from '@components/EmulatorFinder.astro';
 import MainDownloads from '@components/MainDownloads.astro';
 import { groupByMaker } from '@lib/emulator-list.js';
 import { loadEmulators } from '@lib/emulators.js';
-import { SYSTEMS, checksumsUrl, releaseUrl } from '@lib/releases.js';
+import { LAST_INTEL_MAC, SYSTEMS, checksumsUrl, releaseUrl } from '@lib/releases.js';
 
 const { emulators: all, main } = await loadEmulators();
 const emulators = all.filter(({ builds }) => builds.length > 0);
@@ -112,8 +112,12 @@ const exampleDir = exampleArchive.replace(/\.(?:tar\.(?:gz|xz|zst)|zip)$/, '');
       <h2 id="homebrew-heading">Install with Homebrew</h2>
       <p>
         If you use <a href="https://brew.sh/">Homebrew</a>, install each emulator
-        separately. The tap covers macOS on Apple silicon and Intel, and Linux
-        on ARM64 and x86-64. Homebrew chooses the matching binary.
+        separately. The tap covers macOS on Apple silicon, and Linux on
+        ARM64 and x86-64. Homebrew chooses the matching binary.
+      </p>
+      <p>
+        Emu198x {LAST_INTEL_MAC} is the last version for Intel Macs. Its files are on its{' '}
+        <a href={releaseUrl({ repo: main.repo, tag: `v${LAST_INTEL_MAC}` })}>release page</a>.
       </p>
       <pre tabindex="0"><code>brew install emu198x/tap/emu198x-spectrum
 emu198x-spectrum --help</code></pre>
