@@ -25,6 +25,9 @@
  */
 export const REPO = 'emu198x/emu198x';
 
+/** The last main release with Intel Mac files. This never changes. */
+export const LAST_INTEL_MAC = '0.71.0';
+
 /**
  * The five targets the release builds, in the order the page lists them.
  *
