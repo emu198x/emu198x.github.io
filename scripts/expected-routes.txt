@@ -131,6 +131,7 @@
 /systems/sony-hb-10/
 /systems/sony-hb-10p/
 /systems/sony-hb-f1/
+/systems/sony-hb-f1xd/
 /systems/sord-m5-ntsc/
 /systems/sord-m5-pal/
 /systems/sord-m5/
