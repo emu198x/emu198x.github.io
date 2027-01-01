@@ -27,7 +27,7 @@
     "@astrojs/mdx": "^8.2.1",
     "@astrojs/sitemap": "^3.7.8",
     "@emu198x/player": "0.73.0",
-    "astro": "^7.5.3",
+    "astro": "^7.5.4",
     "pagefind": "^1.6.0",
     "smol-toml": "1.9.1"
   },
